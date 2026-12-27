@@ -1,0 +1,342 @@
+/* Analysis board. The game page's layout, with a bar beside the board for who's winning. */
+.analysis {
+  --board: round(down, min(100vw - 28rem, 100dvh - 5.5rem, 60rem), 8px);
+  display: grid;
+  grid-template:
+    "bar board top" auto
+    "bar board engine" auto
+    "bar board moves" minmax(0, 1fr)
+    "bar board graph" 4.5rem
+    "bar board bottom" auto
+    "bar board steps" auto
+    "bar board links" auto / 1rem var(--board) 22rem;
+  gap: var(--gap);
+  height: var(--board);
+  margin: auto;
+
+  .stage {
+    grid-area: board;
+  }
+  /* The numbers hang a hair below the board, enough for a scrollbar. */
+  coords.ranks {
+    overflow: clip;
+  }
+  .top {
+    grid-area: top;
+  }
+  .bottom {
+    grid-area: bottom;
+  }
+  .moves {
+    grid-area: moves;
+    position: relative;
+  }
+}
+
+/* White's share of the bar grows from White's side of the board. */
+.eval-bar {
+  grid-area: bar;
+  display: flex;
+  flex-direction: column-reverse;
+  overflow: clip;
+  background: #0a0a1c;
+  box-shadow: 0 0 0 2px var(--raised);
+
+  i {
+    flex: 1;
+    background: #cfd9f7;
+    transform: scaleY(var(--share));
+    transform-origin: bottom;
+    transition: transform 0.4s;
+  }
+  [data-view="black"] & i {
+    transform-origin: top;
+  }
+  &.off i {
+    opacity: 0.3;
+  }
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-right: 0.5rem;
+  color: #fff;
+  font-size: 1.25rem;
+
+  &.white {
+    background: linear-gradient(90deg, var(--white-side) 30%, var(--box));
+  }
+  &.black {
+    background: linear-gradient(90deg, var(--black-side) 30%, var(--box));
+  }
+  .pixelbot {
+    width: 2.75rem;
+  }
+  strong {
+    overflow: hidden;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  span {
+    color: var(--yellow);
+  }
+  b {
+    flex: none;
+    margin-left: auto;
+    color: #ff8f8f;
+    font-weight: 400;
+  }
+}
+
+.engine {
+  grid-area: engine;
+  background: var(--box);
+  font-size: 1.25rem;
+
+  > div {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    height: 2.5rem;
+    padding-inline: 0.5rem;
+    background: var(--raised);
+    color: var(--bright);
+  }
+  strong {
+    margin-left: auto;
+    font-size: 1.75rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Room for the depth from the start, so the score doesn't jump. */
+  span {
+    min-width: 4.75rem;
+    color: var(--text);
+    text-align: right;
+  }
+  [role="switch"] {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+
+    i {
+      width: 2.25rem;
+      height: 1.25rem;
+      background: linear-gradient(var(--text), var(--text)) 3px 50% / 0.9rem calc(100% - 6px) no-repeat #0a0a1c;
+    }
+    &[aria-checked="true"] i {
+      background: linear-gradient(#fff, #fff) calc(100% - 3px) 50% / 0.9rem calc(100% - 6px) no-repeat #2f9e44;
+    }
+  }
+  li {
+    height: 1.75rem;
+    padding: 0 0.5rem;
+    line-height: 1.75rem;
+  }
+  li:has(button) {
+    padding: 0;
+  }
+  li button {
+    width: 100%;
+    padding-inline: 0.5rem;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--raised);
+    }
+  }
+  li b {
+    display: inline-block;
+    min-width: 3.25rem;
+    color: var(--bright);
+    font-weight: 400;
+  }
+}
+
+.analysis .moves {
+  button {
+    padding: 0.1rem 0.5rem;
+    color: var(--bright);
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      box-shadow: inset 0 0 0 2px var(--raised);
+    }
+    &[aria-current] {
+      background: var(--raised);
+    }
+  }
+  .blundered {
+    color: #ff8f8f;
+  }
+  b {
+    font-weight: 400;
+  }
+  .own {
+    display: block;
+    padding: 0.25rem 0.5rem;
+    border-left: 4px solid var(--yellow);
+
+    > b {
+      padding-inline: 0.25rem;
+      background: none;
+    }
+    button {
+      padding-inline: 0.25rem;
+    }
+    .drop {
+      color: var(--yellow);
+    }
+  }
+  .ending {
+    display: grid;
+    grid-template-columns: none;
+    padding: 0.5rem;
+    text-align: center;
+
+    > strong {
+      background: none;
+      color: var(--bright);
+      font-weight: 400;
+      text-align: center;
+    }
+    > span {
+      color: var(--text);
+    }
+  }
+}
+
+.graph {
+  grid-area: graph;
+  position: relative;
+  background: #3d4384;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .white {
+    fill: #cfd9f7;
+  }
+  .black {
+    fill: #0a0a1c;
+  }
+  /* Where the board is now. */
+  b {
+    position: absolute;
+    inset-block: 0;
+    width: 3px;
+    translate: -50% 0;
+    background: var(--yellow);
+    pointer-events: none;
+  }
+  i {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    translate: -50% -50%;
+    background: var(--red);
+    box-shadow: 0 0 0 1px #fff;
+    pointer-events: none;
+  }
+}
+
+.steps {
+  grid-area: steps;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.5rem;
+
+  .button {
+    padding: 0.2rem 0;
+    font-size: 1.5rem;
+  }
+}
+
+.links {
+  grid-area: links;
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.25rem;
+
+  a {
+    text-decoration: underline;
+  }
+}
+
+/* Analysis moves both sides, so the far side can promote too. */
+.promotion-choices.far {
+  top: auto;
+  bottom: 0;
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+/* Too short for everything, so the moves get the graph's room. */
+@media (min-width: 56.01rem) and (max-height: 42rem) {
+  .analysis {
+    grid-template:
+      "bar board top" auto
+      "bar board engine" auto
+      "bar board moves" minmax(0, 1fr)
+      "bar board bottom" auto
+      "bar board steps" auto
+      "bar board links" auto / 1rem var(--board) 22rem;
+  }
+  .graph {
+    display: none;
+  }
+}
+
+@media (max-width: 56rem) {
+  .analysis {
+    --board: round(down, min(100vw - 1rem, 100dvh - 16rem), 8px);
+    grid-template:
+      "top" auto
+      "bar" 0.75rem
+      "board" auto
+      "bottom" auto
+      "steps" auto
+      "engine" auto
+      "graph" 4.5rem
+      "moves" auto
+      "links" auto / var(--board);
+    height: auto;
+    margin-block: 0 1.5rem;
+
+    .moves {
+      max-height: 24rem;
+    }
+  }
+  /* Lies down above the board, and fills from the left for whoever is at the bottom. */
+  .eval-bar {
+    flex-direction: row;
+
+    i,
+    [data-view="black"] & i {
+      transform: scaleX(var(--share));
+      transform-origin: left;
+    }
+    [data-view="black"] & i {
+      transform-origin: right;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eval-bar i {
+    transition: none;
+  }
+}

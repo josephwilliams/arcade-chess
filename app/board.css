@@ -1,0 +1,111 @@
+/* 16-bit board: Lichess's "pixel" pieces on blue checks. Loaded after chessground's own theme. */
+cg-board {
+  background: repeating-conic-gradient(#5a6fc4 0 25%, #cfd9f7 0 50%) 0 0 / 25% 25%;
+}
+
+cg-board square.last-move {
+  background-color: rgb(255 212 0 / 0.5);
+}
+cg-board square.selected {
+  background-color: rgb(255 212 0 / 0.75);
+}
+/* The only legal move there is. */
+cg-board square.forced {
+  background: rgb(255 212 0 / 0.45);
+  box-shadow: inset 0 0 0 4px #ffd400;
+  animation: forced 0.6s steps(2) infinite alternate;
+}
+@keyframes forced {
+  to {
+    background-color: rgb(255 212 0 / 0.8);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  cg-board square.forced {
+    animation: none;
+  }
+}
+cg-board square.current-premove {
+  background-color: rgb(20 20 90 / 0.6);
+}
+cg-board square.move-dest {
+  background: linear-gradient(#ffd400, #ffd400) center / 26% 26% no-repeat;
+}
+cg-board square.premove-dest {
+  background: linear-gradient(#14145a, #14145a) center / 26% 26% no-repeat;
+}
+cg-board square.oc.move-dest {
+  background: none;
+  box-shadow: inset 0 0 0 4px #ffd400;
+}
+cg-board square.oc.premove-dest {
+  background: none;
+  box-shadow: inset 0 0 0 4px #14145a;
+}
+
+/* Numbers sit in the top left of their squares, letters in the bottom right. One screen pixel to each of the font's dots. */
+.cg-wrap coords {
+  font-family: var(--font-hud);
+  font-size: 1.1667rem;
+  line-height: 0.75;
+}
+.cg-wrap coords.ranks {
+  top: 0;
+  left: 3px;
+}
+.cg-wrap coords.files {
+  left: 0;
+  bottom: 0;
+  text-align: right;
+}
+.cg-wrap coords coord {
+  flex: 1 1 0;
+  padding: 3px 3px 0 0;
+}
+.cg-wrap coords.ranks coord {
+  transform: none;
+}
+/* The electric border covers the edge of the board, and would cut these in half. */
+.camera coords {
+  display: none;
+}
+
+.cg-wrap piece {
+  image-rendering: pixelated;
+}
+.cg-wrap piece.pawn.white {
+  background-image: url("/piece/wP.svg");
+}
+.cg-wrap piece.knight.white {
+  background-image: url("/piece/wN.svg");
+}
+.cg-wrap piece.bishop.white {
+  background-image: url("/piece/wB.svg");
+}
+.cg-wrap piece.rook.white {
+  background-image: url("/piece/wR.svg");
+}
+.cg-wrap piece.queen.white {
+  background-image: url("/piece/wQ.svg");
+}
+.cg-wrap piece.king.white {
+  background-image: url("/piece/wK.svg");
+}
+.cg-wrap piece.pawn.black {
+  background-image: url("/piece/bP.svg");
+}
+.cg-wrap piece.knight.black {
+  background-image: url("/piece/bN.svg");
+}
+.cg-wrap piece.bishop.black {
+  background-image: url("/piece/bB.svg");
+}
+.cg-wrap piece.rook.black {
+  background-image: url("/piece/bR.svg");
+}
+.cg-wrap piece.queen.black {
+  background-image: url("/piece/bQ.svg");
+}
+.cg-wrap piece.king.black {
+  background-image: url("/piece/bK.svg");
+}

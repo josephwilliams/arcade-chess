@@ -1,0 +1,51 @@
+/**
+ * Puts the current game server on its Vercel Sandbox. Games in progress are lost; profiles are kept.
+ *
+ *   vercel env pull .env.local --environment development
+ *   pnpm deploy:server https://arcade-chess-sigma.vercel.app
+ */
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Sandbox } from "@vercel/sandbox";
+import { AWAKE_MS, HOME, PORT, SANDBOX, startGameServer } from "../lib/gameServer";
+
+const siteUrl = process.argv[2];
+if (!siteUrl?.startsWith("https://")) throw new Error("Usage: pnpm deploy:server <site URL>");
+
+const STOCKFISH = {
+  name: "stockfish-linux-x86-64-universal",
+  sha256: "9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f",
+};
+
+const bundle = join(tmpdir(), "arcade-chess-server.mjs");
+execFileSync("node_modules/.bin/esbuild", [
+  "server/index.ts", "--bundle", "--platform=node", "--format=esm", "--target=node24", `--outfile=${bundle}`, "--log-level=warning",
+  "--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
+], { stdio: "inherit" });
+
+const sandbox = await Sandbox.getOrCreate({
+  name: SANDBOX,
+  image: "vercel/sandbox/node:24",
+  ports: [PORT],
+  resources: { vcpus: 2 },
+  timeout: AWAKE_MS,
+  snapshotExpiration: 0,
+  keepLastSnapshots: { count: 3 },
+});
+
+async function run(script: string) {
+  const result = await sandbox.runCommand({ cmd: "bash", args: ["-euc", script], cwd: HOME });
+  if (result.exitCode !== 0) throw new Error(`${script}\n${await result.stderr()}`);
+  return result.stdout();
+}
+
+await run(`mkdir -p data; [ -x stockfish ] || {
+  curl -fsSL "https://github.com/official-stockfish/Stockfish/releases/download/sf_19/${STOCKFISH.name}.tar.gz" -o sf.tar.gz
+  echo "${STOCKFISH.sha256}  sf.tar.gz" | sha256sum -c -
+  tar -xzf sf.tar.gz && mv "stockfish/${STOCKFISH.name}" sf && rm -rf stockfish sf.tar.gz && mv sf stockfish && chmod 755 stockfish
+}`);
+await sandbox.writeFiles([{ path: `${HOME}/server.mjs`, content: readFileSync(bundle) }]);
+await run("pkill -f '[s]erver.mjs' || true; while pgrep -f '[s]erver.mjs' >/dev/null; do sleep 0.1; done");
+console.log(`Game server running at ${await startGameServer(sandbox, siteUrl)}`);

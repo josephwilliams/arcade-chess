@@ -1,0 +1,210 @@
+import { WebSocketServer, type WebSocket } from "ws";
+import { EMOTES, THROWABLES } from "../shared/emotes";
+import { BOT_LEVELS, IDLE_CLOSE, TIME_CONTROLS, VARIANTS, type ClientMessage, type ServerMessage } from "../shared/protocol";
+import { solves } from "../shared/stasis";
+import { isOpen, missionById } from "../shared/story";
+import { isUnlocked, WARDROBE } from "../shared/wardrobe";
+import type { Connection, Game, GameEngines } from "./game";
+import { Lobby } from "./lobby";
+import type { Store } from "./store";
+import { EMOTE_GAP_MS } from "./tuning";
+
+const HEARTBEAT_MS = 30_000;
+/** Connections that aren't playing, waiting or searching are let go after this long, so the host can sleep. */
+export const IDLE_MS = 10 * 60_000;
+/** Each connection may send this many messages at once, refilling at `perSecond`. Starting a game costs more. */
+const RATE = { burst: 30, perSecond: 5, newGame: 5 };
+const MAX_CONNECTIONS = 2_000;
+
+export interface ServerOptions {
+  /** Web origins allowed to connect. Leave out to allow any, as in development. */
+  origins?: string[];
+  idleMs?: number;
+}
+
+/** Returns null for anything that isn't a well-formed client message. */
+export function parseMessage(raw: string): ClientMessage | null {
+  let message: Record<string, unknown>;
+  try {
+    message = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof message !== "object" || message === null) return null;
+  const oneOf = (options: object, value: unknown) => typeof value === "string" && Object.hasOwn(options, value);
+  const termsOk = oneOf(TIME_CONTROLS, message.timeControl) && oneOf(VARIANTS, message.variant);
+  const missionOk = typeof message.mission === "string" && missionById(message.mission) !== undefined;
+  const isUci = (value: unknown) => typeof value === "string" && value.length <= 5;
+  const valid = {
+    hello: () => typeof message.token === "string" && /^[\w-]{16,64}$/.test(message.token),
+    create: () => termsOk,
+    seek: () => termsOk,
+    unseek: () => true,
+    bot: () => termsOk && (BOT_LEVELS as unknown[]).includes(message.level),
+    story: () => missionOk,
+    solve: () => missionOk && Array.isArray(message.moves) && message.moves.length <= 10 && message.moves.every(isUci),
+    live: () => true,
+    top: () => typeof message.on === "boolean",
+    leaders: () => oneOf(TIME_CONTROLS, message.timeControl),
+    join: () => typeof message.id === "string" && message.id.length <= 16,
+    past: () => typeof message.id === "string" && message.id.length <= 16,
+    move: () => isUci(message.uci) && Number.isInteger(message.ply),
+    resign: () => true,
+    takeback: () => true,
+    rematch: () => true,
+    emote: () => oneOf(EMOTES, message.id),
+    throw: () => oneOf(THROWABLES, message.item) && (message.at === "white" || message.at === "black"),
+    profile: () => true,
+    reroll: () => message.what === "name" || message.what === "bot",
+    wear: () => {
+      if (!oneOf(WARDROBE, message.slot)) return false;
+      return message.id === null || WARDROBE[message.slot as keyof typeof WARDROBE].some(({ id }) => id === message.id);
+    },
+  };
+  if (typeof message.t !== "string" || !Object.hasOwn(valid, message.t)) return null;
+  return valid[message.t as keyof typeof valid]() ? (message as unknown as ClientMessage) : null;
+}
+
+const packed = new WeakMap<ServerMessage, string>();
+/** A message sent to many people is turned into text once. */
+function pack(message: ServerMessage): string {
+  let text = packed.get(message);
+  if (!text) packed.set(message, (text = JSON.stringify(message)));
+  return text;
+}
+
+export function startServer(port: number, engines: GameEngines, store: Store, { origins, idleMs = IDLE_MS }: ServerOptions = {}): WebSocketServer {
+  const lobby = new Lobby(engines, store);
+  const server = new WebSocketServer({
+    port,
+    maxPayload: 1024,
+    verifyClient: ({ origin }: { origin?: string }) => server.clients.size < MAX_CONNECTIONS && (!origins || origins.includes(origin ?? "")),
+  });
+  const alive = new WeakSet<WebSocket>();
+  const idle = new WeakMap<WebSocket, () => boolean>();
+
+  server.on("connection", (socket) => {
+    const connection: Connection = {
+      send: (message: ServerMessage) => {
+        if (socket.readyState === socket.OPEN) socket.send(pack(message));
+      },
+    };
+    let token: string | null = null;
+    let current: Game | null = null;
+    let lastEmote = 0;
+    let lastMessage = Date.now();
+    let allowance = RATE.burst;
+    /** False once this connection has sent too much, too fast. */
+    const withinRate = (cost: number) => {
+      const now = Date.now();
+      allowance = Math.min(RATE.burst, allowance + ((now - lastMessage) / 1_000) * RATE.perSecond) - cost;
+      lastMessage = now;
+      return allowance >= 0;
+    };
+    idle.set(socket, () => {
+      const busy = (current && current.status !== "over") || lobby.seeking(connection);
+      return !busy && Date.now() - lastMessage > idleMs;
+    });
+    const leave = () => {
+      current?.disconnect(connection);
+      current = null;
+    };
+
+    /** Games are only saved once they're over, so this can't find one that's still being played. */
+    const sendPast = (id: string) => {
+      const game = store.past(id);
+      connection.send(game ? { t: "past", game } : { t: "error", code: "not_found" });
+    };
+
+    alive.add(socket);
+    socket.on("pong", () => alive.add(socket));
+    socket.on("error", () => socket.terminate());
+    socket.on("close", () => {
+      leave();
+      lobby.disconnected(connection);
+    });
+
+    socket.on("message", (data) => {
+      const message = parseMessage(data.toString());
+      if (!message) return socket.close(1008, "Invalid message");
+      if (!withinRate(["create", "bot", "story"].includes(message.t) ? RATE.newGame : 1)) return socket.close(1008, "Too many messages");
+      if (message.t === "hello") {
+        token = message.token;
+        return;
+      }
+      if (!token) return socket.close(1008, "Say hello first");
+
+      switch (message.t) {
+        case "create":
+          return connection.send({ t: "created", id: lobby.invite(token, message).options.id });
+        case "bot":
+          return connection.send({ t: "created", id: lobby.playBot(token, message, message.level).options.id });
+        case "seek":
+          return lobby.seek(token, connection, message);
+        case "unseek":
+          return lobby.unseek(token);
+        case "live":
+          return connection.send(lobby.live());
+        case "top":
+          return message.on ? lobby.top.follow(connection) : lobby.top.unfollow(connection);
+        case "leaders":
+          return connection.send({ t: "leaders", timeControl: message.timeControl, leaders: store.leaders(token, message.timeControl) });
+        case "story": {
+          const mission = missionById(message.mission)!;
+          if (!mission.battle || !isOpen(mission.id, store.found(token))) return;
+          return connection.send({ t: "created", id: lobby.playMission(token, mission).options.id });
+        }
+        case "solve": {
+          const { id, puzzle } = missionById(message.mission)!;
+          if (puzzle && isOpen(id, store.found(token)) && solves(puzzle, message.moves)) store.award(token, `story:${id}`);
+          return connection.send({ t: "profile", profile: store.profile(token) });
+        }
+        case "join": {
+          leave();
+          const game = lobby.find(message.id);
+          if (!game) return sendPast(message.id);
+          current = game;
+          return game.connect(connection, token);
+        }
+        case "past":
+          return sendPast(message.id);
+        case "move":
+          return current?.move(connection, message.uci, message.ply);
+        case "resign":
+          return current?.resign(connection);
+        case "takeback":
+          return current?.takeback(connection);
+        case "rematch":
+          return current?.rematch(connection);
+        case "emote":
+        case "throw": {
+          if (Date.now() - lastEmote < EMOTE_GAP_MS) return;
+          lastEmote = Date.now();
+          return message.t === "emote" ? current?.emote(connection, message.id) : current?.throw(connection, message.item, message.at);
+        }
+        case "wear": {
+          const { slot, id } = message;
+          const item = WARDROBE[slot].find((item) => item.id === id);
+          if (!item || isUnlocked(item, store.found(token))) store.wear(token, slot, id);
+          return connection.send({ t: "profile", profile: store.profile(token) });
+        }
+        case "reroll":
+          store.reroll(token, message.what);
+          return connection.send({ t: "profile", profile: store.profile(token) });
+        case "profile":
+          return connection.send({ t: "profile", profile: store.profile(token) });
+      }
+    });
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const socket of server.clients) {
+      if (!alive.has(socket)) socket.terminate();
+      else if (idle.get(socket)?.()) socket.close(IDLE_CLOSE, "Idle");
+      alive.delete(socket);
+      socket.ping();
+    }
+  }, Math.min(HEARTBEAT_MS, idleMs));
+  server.on("close", () => clearInterval(heartbeat));
+  return server;
+}

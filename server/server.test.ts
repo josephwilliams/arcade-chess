@@ -1,0 +1,681 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { GOOS, isUnlocked } from "../shared/wardrobe";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { after, before, mock, test } from "node:test";
+import { makeUci } from "chessops/util";
+import { WebSocket } from "ws";
+import { positionAfter } from "../shared/chess";
+import { IDLE_CLOSE, type Color, type ServerMessage, type TopGame } from "../shared/protocol";
+import { unpackMoves } from "../shared/replay";
+import { MISSIONS, missionById } from "../shared/story";
+import { Engines } from "./engine";
+import { Game, type Connection } from "./game";
+import { Lobby } from "./lobby";
+import { parseMessage, startServer } from "./server";
+import { Store } from "./store";
+import { TestClient } from "./testClient";
+import { FINISHED_TTL_MS, PUZZLE, TOP_HOLD_MS } from "./tuning";
+
+const engines = new Engines(2);
+const store = new Store(":memory:");
+const idle = { analyse: async () => null };
+let url: string;
+let server: ReturnType<typeof startServer>;
+
+before(async () => {
+  await engines.ready;
+  server = startServer(0, engines, store);
+  await new Promise((resolve) => server.once("listening", resolve));
+  url = `ws://localhost:${(server.address() as AddressInfo).port}`;
+});
+after(() => {
+  for (const socket of server.clients) socket.terminate();
+  server.close();
+  engines.close();
+});
+
+/** Two connected players in one invite game, by colour. */
+async function newGame() {
+  const host = await TestClient.connect(url);
+  const guest = await TestClient.connect(url);
+  host.send({ t: "create", timeControl: "3+0", variant: "standard" });
+  const { id } = await host.next("created");
+  host.send({ t: "join", id });
+  const waiting = await host.next("state");
+  assert.equal(waiting.state.status, "waiting");
+  guest.send({ t: "join", id });
+  const started = await guest.next("state");
+  assert.equal(started.state.status, "playing");
+  const players = (started.state.you === "white" ? { white: guest, black: host } : { white: host, black: guest });
+  return { id, ...players };
+}
+
+/** Plays moves one at a time, waiting for each effect, and returns the effects. */
+async function play(players: Record<Color, TestClient>, line: string) {
+  const effects = [];
+  for (const [i, uci] of line.split(" ").entries()) {
+    players[i % 2 ? "black" : "white"].send({ t: "move", uci, ply: i + 1 });
+    const started = performance.now();
+    const [fx, same] = await Promise.all([
+      players.white.next("fx", (m) => m.ply === i + 1),
+      players.black.next("fx", (m) => m.ply === i + 1),
+    ]);
+    const latency = performance.now() - started;
+    assert.deepEqual(fx, same, "both players see the same effect");
+    assert.ok(latency >= 150 && latency <= 300, `effect took ${latency}ms`);
+    effects.push(fx);
+  }
+  return effects;
+}
+
+test("Scholar's Mate ends in FATALITY, with no engine data on the wire", async () => {
+  const players = await newGame();
+  const effects = await play(players, "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7");
+  // Too early for FINISH THEM: the free mate is a puzzle instead.
+  assert.deepEqual([effects[5].effect, effects[5].side, effects[5].intensity], ["crack", "white", PUZZLE]);
+  assert.deepEqual([effects[6].effect, effects[6].side], ["fatality", "white"]);
+
+  const allowed: Record<ServerMessage["t"], string[]> = {
+    created: ["id"],
+    state: ["state"],
+    move: ["clocks", "ply", "uci"],
+    fx: ["advantage", "effect", "intensity", "level", "ply", "side"],
+    finds: ["finds", "side"],
+    profile: ["profile"],
+    end: ["clocks", "ratings", "result", "score"],
+    emote: ["from", "id"],
+    throw: ["at", "from", "item"],
+    crowd: ["crowd"],
+    rematch: ["by"],
+    left: ["side"],
+    live: ["games"],
+    top: ["game"],
+    past: ["game"],
+    leaders: ["leaders", "timeControl"],
+    error: ["code"],
+  };
+  const stateKeys = ["advantage", "bot", "clocks", "crowd", "id", "level", "mission", "moves", "players", "rated", "result", "score", "start", "status", "timeControl", "watching", "you"];
+  for (const client of [players.white, players.black]) {
+    for (const raw of client.raw) {
+      const { t, ...rest } = JSON.parse(raw) as ServerMessage;
+      assert.deepEqual(Object.keys(rest).sort(), allowed[t]);
+      if ("state" in rest) assert.deepEqual(Object.keys(rest.state).sort(), stateKeys);
+      if ("finds" in rest) for (const find of rest.finds) assert.deepEqual(Object.keys(find).sort(), ["big", "goo", "group", "id", "isNew", "name"]);
+      assert.ok(!raw.includes(players.white.token) && !raw.includes(players.black.token), "no tokens on the wire");
+    }
+  }
+});
+
+/** Asks for a finished game, as the analysis board does, and returns every message that came back. */
+async function askPast(url: string, id: string, t: "past" | "join" = "past") {
+  const visitor = await TestClient.connect(url);
+  visitor.send({ t, id });
+  visitor.send({ t: "leaders", timeControl: "3+0" });
+  await visitor.next("leaders");
+  visitor.close();
+  return visitor.raw.map((raw) => JSON.parse(raw) as ServerMessage).filter(({ t }) => t !== "leaders");
+}
+
+test("a game can be analysed only once it's over, and what's sent holds no secrets and nothing from the engine", async () => {
+  const { id, white, black } = await newGame();
+  await play({ white, black }, "e2e4 e7e5 g1f3 d8g5");
+  assert.deepEqual(await askPast(url, id), [{ t: "error", code: "not_found" }], "still being played");
+  assert.equal((await askPast(url, id, "join"))[1].t, "state", "joining it watches it");
+  await Promise.all([white, black].map((player) => (player.send({ t: "past", id }), player.next("error"))));
+
+  black.send({ t: "resign" });
+  await white.next("end");
+  const [message, ...rest] = await askPast(url, id);
+  assert.ok(message.t === "past" && !rest.length);
+  const { game } = message;
+  assert.deepEqual(Object.keys(message).sort(), ["game", "t"]);
+  assert.deepEqual(Object.keys(game).sort(), ["endedAt", "id", "moves", "players", "result", "start", "timeControl", "view"]);
+  assert.deepEqual(unpackMoves(game.moves, game.start), "e2e4 e7e5 g1f3 d8g5".split(" "));
+  assert.deepEqual(game.result, { winner: "white", reason: "resign" });
+  assert.equal(game.players.white.rating, 1200, "before it moved");
+  white.send({ t: "profile" });
+  const info = Object.keys((await white.next("profile")).profile);
+  for (const player of Object.values(game.players)) assert.ok(Object.keys(player).every((key) => info.includes(key)), "only a player's public look");
+  for (const { token } of [white, black]) {
+    for (const secret of [token, createHash("sha256").update(token).digest("hex")]) assert.ok(!JSON.stringify(message).includes(secret));
+  }
+});
+
+test("finished games outlive the server's memory and a restart, whatever the start, and aborted ones aren't kept", async (t) => {
+  const path = join(mkdtempSync(join(tmpdir(), "arcade-")), "games.db");
+  const lobby = new Lobby(idle, new Store(path));
+  const sent: ServerMessage[] = [];
+  const me: Connection = { send: (m) => void sent.push(m) };
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  t.after(() => mock.timers.reset());
+  const finish = (game: Game, line: string) => {
+    game.connect(me, "my-secret-token");
+    line.split(" ").forEach((uci, i) => game.move(me, uci, i + 1));
+    game.resign(me);
+    assert.equal(game.status, "over");
+    return game;
+  };
+  const terms = { timeControl: "3+2", variant: "standard" } as const;
+  const bot = finish(lobby.playBot("my-secret-token", terms, "easy"), "e2e4 e7e5 g1f3");
+  const mission = finish(lobby.playMission("my-secret-token", missionById("cop")!), "a2a3 a7a6");
+  const aborted = finish(lobby.playBot("my-secret-token", terms, "easy"), "e2e4");
+  const shuffled = lobby.playBot("my-secret-token", { ...terms, variant: "chess960" }, "hard");
+  const first = [...positionAfter([], shuffled.start).allDests()].flatMap(([from, to]) => [...to].map((to) => makeUci({ from, to })))[0];
+  finish(shuffled, `${first} ${first.replace(/1/g, "8").replace(/2/g, "7").replace(/3/g, "6").replace(/4/g, "5")}`);
+  mock.timers.tick(FINISHED_TTL_MS);
+  for (const { options } of [bot, mission, shuffled]) assert.equal(lobby.find(options.id), undefined, "gone from memory");
+  mock.timers.reset();
+
+  const restarted = startServer(0, engines, new Store(path));
+  await new Promise((resolve) => restarted.once("listening", resolve));
+  const address = `ws://localhost:${(restarted.address() as AddressInfo).port}`;
+  for (const game of [bot, mission, shuffled]) {
+    // The old link works too, not only the analysis board's.
+    for (const t of ["join", "past"] as const) {
+      const [message] = await askPast(address, game.options.id, t);
+      assert.ok(message.t === "past");
+      const { start, moves, view, result } = message.game;
+      assert.deepEqual([start, unpackMoves(moves, start)], [game.start, game.moves]);
+      assert.deepEqual([view, result], [game.bot === "white" ? "black" : "white", game.result]);
+    }
+  }
+  for (const id of [aborted.options.id, "neverwas"]) assert.deepEqual(await askPast(address, id, "join"), [{ t: "error", code: "not_found" }]);
+  restarted.close();
+  assert.ok(!readFileSync(path).includes("my-secret-token") && !readFileSync(`${path}-wal`).includes("my-secret-token"), "no tokens on disk");
+});
+
+test("hanging the queen cracks, taking it explodes", async () => {
+  const effects = await play(await newGame(), "e2e4 e7e5 g1f3 d8g5 f3g5");
+  assert.deepEqual([effects[3].effect, effects[3].side], ["crack", "white"]);
+  assert.deepEqual([effects[4].effect, effects[4].side], ["explosion", "white"]);
+  assert.deepEqual([effects[4].advantage, effects[4].level], ["white", 2]);
+});
+
+test("threefold repetition is a draw", async () => {
+  const players = await newGame();
+  await play(players, "g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8");
+  assert.deepEqual((await players.white.next("end")).result, { winner: null, reason: "threefold" });
+});
+
+test("resigning loses, and players can reconnect to the same seat", async () => {
+  const { id, white, black } = await newGame();
+  await play({ white, black }, "e2e4 e7e5");
+  white.close();
+  const again = await TestClient.connect(url, white.token);
+  again.send({ t: "join", id });
+  const { state } = await again.next("state");
+  assert.deepEqual([state.you, state.moves, state.clocks.running], ["white", ["e2e4", "e7e5"], "white"]);
+  again.send({ t: "resign" });
+  assert.deepEqual((await black.next("end")).result, { winner: "black", reason: "resign" });
+});
+
+test("illegal, out-of-turn and stale moves put the board back", async () => {
+  const players = await newGame();
+  await play(players, "e2e4");
+  const rejected = [
+    [players.black, "e7e4", 2],
+    [players.black, "e7e5", 1],
+    [players.white, "d2d4", 2],
+  ] as const;
+  for (const [player, uci, ply] of rejected) {
+    player.send({ t: "move", uci, ply });
+    await player.next("state", (m) => m.state.moves.join() === "e2e4");
+  }
+});
+
+test("a third visitor watches: they see moves and can throw things, but not play", async () => {
+  const { id, white, black } = await newGame();
+  const third = await TestClient.connect(url);
+  third.send({ t: "join", id });
+  const { state } = await third.next("state");
+  assert.deepEqual([state.watching, state.you], [true, "white"]);
+  const { crowd } = await white.next("crowd", (m) => m.crowd.length === 1);
+
+  third.send({ t: "move", uci: "e2e4", ply: 1 });
+  third.send({ t: "resign" });
+  third.send({ t: "throw", item: "tomato", at: "black" });
+  assert.deepEqual(await black.next("throw"), { t: "throw", from: crowd[0].id, item: "tomato", at: "black" });
+  black.send({ t: "emote", id: "cry" });
+  assert.equal((await third.next("emote")).from, "black");
+
+  await play({ white, black }, "e2e4");
+  assert.equal((await third.next("move")).uci, "e2e4");
+  third.close();
+  await white.next("crowd", (m) => m.crowd.length === 0);
+
+  const stranger = await TestClient.connect(url);
+  stranger.send({ t: "join", id: "nope" });
+  assert.equal((await stranger.next("error")).code, "not_found");
+});
+
+test("a rematch needs both players, swaps colours, keeps score and rewards revenge", async () => {
+  const { id: first, white, black } = await newGame();
+  await play({ white, black }, "f2f3 e7e5 g2g4 d8h4");
+  assert.deepEqual((await white.next("end")).score, { white: 0, black: 1 });
+  white.send({ t: "rematch" });
+  assert.equal((await black.next("rematch")).by, "white");
+  black.send({ t: "rematch" });
+  const [{ id }, other] = await Promise.all([white.next("created", (m) => m.id !== first), black.next("created", (m) => m.id !== first)]);
+  assert.equal(other.id, id);
+  white.send({ t: "join", id });
+  black.send({ t: "join", id });
+  const { state } = await white.next("state", (m) => m.state.id === id);
+  assert.deepEqual([state.you, state.score], ["black", { white: 1, black: 0 }]);
+  await black.next("state", (m) => m.state.id === id);
+  // The old loser, now Black, mates back.
+  await play({ white: black, black: white }, "f2f3 e7e5 g2g4 d8h4");
+  const revenge = await white.next("finds", (m) => m.finds.some(({ id }) => id === "sweet-revenge"));
+  assert.equal(revenge.side, "black");
+});
+
+test("quick match pairs by time control and never with yourself", async () => {
+  const a = await TestClient.connect(url);
+  const sameA = await TestClient.connect(url, a.token);
+  const slow = await TestClient.connect(url);
+  const b = await TestClient.connect(url);
+  a.send({ t: "seek", timeControl: "1+1", variant: "standard" });
+  sameA.send({ t: "seek", timeControl: "1+1", variant: "standard" });
+  slow.send({ t: "seek", timeControl: "3+0", variant: "standard" });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  b.send({ t: "seek", timeControl: "1+1", variant: "standard" });
+  const [{ id }, other] = await Promise.all([b.next("created"), sameA.next("created")]);
+  assert.equal(other.id, id);
+  assert.equal(a.raw.length + slow.raw.length, 0);
+});
+
+/** A game against a bot, with its moves sent by the player as their browser would. */
+async function botGame(player?: TestClient) {
+  const human = player ?? (await TestClient.connect(url));
+  human.send({ t: "bot", timeControl: "3+0", variant: "standard", level: "easy" });
+  const { id } = await human.next("created");
+  human.send({ t: "join", id });
+  const { state } = await human.next("state", (m) => m.state.id === id);
+  assert.notEqual(state.bot, state.you);
+  return { human, you: state.you };
+}
+
+test("takebacks rewind a bot game and the clock", async () => {
+  const { human, you } = await botGame();
+  const line = ["e2e4", "e7e5", "d2d4"];
+  line.forEach((uci, i) => human.send({ t: "move", uci, ply: i + 1 }));
+  await human.next("move", (m) => m.ply === 3);
+  const states = () => human.raw.filter((raw) => raw.includes('"t":"state"')).length;
+  human.send({ t: "takeback" });
+  // White loses only the last move. Black loses their own move and the bot's reply.
+  const { state } = await human.next("state");
+  assert.equal(state.moves.length, you === "white" ? 2 : 1);
+  assert.ok(state.clocks.white > 179_900);
+  assert.equal(state.rated, false);
+  if (you === "white") {
+    human.send({ t: "takeback" });
+    assert.equal((await human.next("state")).state.moves.length, 0);
+  }
+  const before = states();
+  human.send({ t: "takeback" });
+  human.send({ t: "profile" });
+  await human.next("profile");
+  assert.equal(states(), before, "nothing left to take back");
+});
+
+test("story missions open in order, and puzzles are checked on the server", async () => {
+  const human = await TestClient.connect(url);
+  const solve = async (id: string, moves: string[]) => {
+    human.send({ t: "solve", mission: id, moves });
+    return Object.keys((await human.next("profile")).profile.found);
+  };
+  const diamond = MISSIONS[1];
+  assert.deepEqual(await solve(diamond.id, diamond.puzzle!.solution.split(" ")), [], "still locked");
+
+  human.send({ t: "story", mission: "quarter" });
+  human.send({ t: "join", id: (await human.next("created")).id });
+  const { state } = await human.next("state");
+  assert.deepEqual([state.you, state.bot, state.rated, state.mission], ["white", "black", false, "quarter"]);
+  store.award(human.token, "story:quarter");
+  assert.ok(!(await solve(diamond.id, ["f4e5"])).includes("story:diamond"), "not solved yet");
+  assert.ok((await solve(diamond.id, diamond.puzzle!.solution.split(" "))).includes("story:diamond"));
+});
+
+test("surviving and taking a target end a mission", async () => {
+  const missions = { cop: "a2a3 a7a6", mole: "e2e4 d7d5 e4d5 d8d5 b1c3 a7a6 c3d5" };
+  for (const [id, line] of Object.entries(missions)) {
+    const game = new Game({ id, timeControl: "3+0", engines: idle, mission: missionById(id) });
+    const ends: ServerMessage[] = [];
+    const badges: string[] = [];
+    const connection = {
+      send: (m: ServerMessage) => {
+        if (m.t === "end") ends.push(m);
+        if (m.t === "finds") badges.push(...m.finds.map(({ id }) => id));
+      },
+    };
+    game.connect(connection, "a");
+    const moves = line.split(" ");
+    // Twelve quiet moves each: every pawn one step, then four more.
+    if (id === "cop") {
+      moves.length = 0;
+      for (const rank of [[2, 3, 7, 6], [3, 4, 6, 5]]) for (const file of rank[0] === 2 ? "abcdefgh" : "abch") moves.push(`${file}${rank[0]}${file}${rank[1]}`, `${file}${rank[2]}${file}${rank[3]}`);
+    }
+    moves.forEach((uci, i) => game.move(connection, uci, i + 1));
+    assert.deepEqual(ends.map((m) => m.t === "end" && m.result), [{ winner: "white", reason: "mission" }], id);
+    assert.ok(badges.includes(`story:${id}`));
+  }
+});
+
+test("outfits need unlocking", async () => {
+  const human = await TestClient.connect(url);
+  human.send({ t: "wear", slot: "hat", id: "wizard" });
+  assert.equal((await human.next("profile")).profile.hat, null);
+  human.send({ t: "wear", slot: "dance", id: "bounce" });
+  assert.equal((await human.next("profile")).profile.dance, "bounce");
+  human.send({ t: "wear", slot: "goo", id: "om" });
+  assert.equal((await human.next("profile")).profile.goo, "goo");
+});
+
+test("a rating reached in matched games unlocks its goo, and keeps it", () => {
+  const store = new Store(":memory:");
+  /** Returns Black's finds. */
+  const play = (line: string, open: boolean) => {
+    const game = new Game({ id: "t", timeControl: "3+0", engines: idle, store, open });
+    const finds: string[] = [];
+    const black = { send: (m: ServerMessage) => void (m.t === "finds" && m.side === "black" && finds.push(...m.finds.map(({ id }) => id))) };
+    const white = { send: () => {} };
+    game.seat("a", "black");
+    game.seat("b", "white");
+    game.connect(black, "a");
+    game.connect(white, "b");
+    line.split(" ").forEach((uci, i) => game.move(i % 2 ? black : white, uci, i + 1));
+    return finds.filter((id) => id.startsWith("rank:"));
+  };
+  const [win, lose] = ["f2f3 e7e5 g2g4 d8h4", "e2e4 f7f6 d2d4 g7g5 d1h5"];
+  store.recordGame("a", 99, true, "3+0"); // 1299
+  assert.deepEqual(play(win, false), []);
+  assert.deepEqual(play(win, true), ["rank:1300"]);
+  assert.deepEqual(play(lose, true), []);
+  assert.ok(store.standing("a", "3+0").rating < 1300);
+  assert.deepEqual(play(win, true), []);
+  const gum = GOOS.find(({ id }) => id === "gum")!;
+  assert.equal(isUnlocked(gum, store.found("a")), true);
+  store.wear("a", "goo", "gum");
+  assert.equal(store.player("a").goo, "gum");
+});
+
+test("a goo is announced once, and only to whoever won it", () => {
+  const store = new Store(":memory:");
+  /** White's and Black's news of White's goos. */
+  const play = (line: string) => {
+    const news: Record<Color, (string | null)[]> = { white: [], black: [] };
+    const game = new Game({ id: "goo", timeControl: "3+0", engines: idle, store });
+    const seats = (["white", "black"] as const).map((color) => {
+      game.seat(color, color);
+      const connection = { send: (m: ServerMessage) => void (m.t === "finds" && m.side === "white" && news[color].push(...m.finds.flatMap(({ goo }) => goo ?? []))) };
+      game.connect(connection, color);
+      return connection;
+    });
+    line.split(" ").forEach((uci, i) => game.move(seats[i % 2], uci, i + 1));
+    return news;
+  };
+  const promote = "a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 h7h6";
+  assert.deepEqual(play(`${promote} b7a8n`), { white: ["spawn"], black: [] });
+  assert.deepEqual(play(`${promote} b7a8r`), { white: [], black: [] });
+  assert.ok(isUnlocked(GOOS.find(({ id }) => id === "spawn")!, store.found("white")));
+  assert.deepEqual(play("e2e3 a7a5 d1h5 a8a6 h5a5 h7h5 h2h4 a6h6 a5c7 f7f6 c7d7 e8f7 d7b7 d8d3 b7b8 d3h7 b8c8 f7g6 c8e6"), { white: ["leftovers", "ice"], black: [] });
+});
+
+test("the daily dare pays out once a day and counts days in a row", () => {
+  const store = new Store(":memory:");
+  assert.equal(store.completeDare("a", 100), 1);
+  assert.equal(store.completeDare("a", 100), null);
+  assert.equal(store.completeDare("a", 101), 2);
+  assert.equal(store.completeDare("a", 103), 1);
+});
+
+test("an older database gains the new columns and keeps its players", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "arcade-")), "old.db");
+  const old = new DatabaseSync(path);
+  old.exec("CREATE TABLE players (id TEXT PRIMARY KEY, name INTEGER NOT NULL, bot INTEGER NOT NULL, rating INTEGER NOT NULL, games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID");
+  old.prepare("INSERT INTO players VALUES (?, 1, 2, 1456, 9, 5)").run(createHash("sha256").update("a").digest("hex"));
+  old.close();
+  const { rating, wins, streak, hat } = new Store(path).profile("a");
+  assert.deepEqual([rating, wins, streak, hat], [1456, 5, 0, null]);
+});
+
+test("people can't take moves back against each other", async () => {
+  const players = await newGame();
+  await play(players, "e2e4 e7e5");
+  const states = players.white.raw.filter((raw) => raw.includes('"t":"state"')).length;
+  players.white.send({ t: "takeback" });
+  players.white.send({ t: "profile" });
+  await players.white.next("profile");
+  assert.equal(players.white.raw.filter((raw) => raw.includes('"t":"state"')).length, states);
+});
+
+test("finds are announced to both players, saved for the finder, and new only once", async () => {
+  const { white, black } = await newGame();
+  await play({ white, black }, "e2e4 c7c5");
+  const named = (m: Extract<ServerMessage, { t: "finds" }>) => m.finds.some(({ name }) => name === "Sicilian Defense");
+  assert.equal((await black.next("finds", named)).finds.find(({ name }) => name === "Sicilian Defense")!.isNew, true);
+  const seen = await white.next("finds", named);
+  assert.deepEqual([seen.side, seen.finds.every(({ isNew }) => !isNew)], ["black", true]);
+  black.send({ t: "profile" });
+  assert.deepEqual((await black.next("profile")).profile.found, { "opening:Sicilian Defense": 1 });
+});
+
+test("ratings move after people's games and after bot games without takebacks", async () => {
+  const { white, black } = await newGame();
+  await play({ white, black }, "f2f3 e7e5 g2g4 d8h4");
+  const { ratings } = await white.next("end");
+  assert.deepEqual(ratings, { white: { rating: 1180, change: -20, streak: 0 }, black: { rating: 1220, change: 20, streak: 1 } });
+  black.send({ t: "reroll", what: "bot" });
+  const { profile } = await black.next("profile");
+  assert.deepEqual([profile.rating, profile.games, profile.wins], [1220, 1, 1]);
+  assert.ok(profile.found["fool-s-mate"]);
+
+  for (const takeback of [false, true]) {
+    const { human, you } = await botGame();
+    "e2e4 e7e5".split(" ").forEach((uci, i) => human.send({ t: "move", uci, ply: i + 1 }));
+    if (takeback) {
+      human.send({ t: "takeback" });
+      const { moves } = (await human.next("state", (m) => !m.state.rated)).state;
+      "e2e4 e7e5".split(" ").forEach((uci, i) => i >= moves.length && human.send({ t: "move", uci, ply: i + 1 }));
+    }
+    human.send({ t: "resign" });
+    const end = await human.next("end");
+    assert.equal(end.ratings?.[you].change, takeback ? undefined : -30);
+  }
+});
+
+test("winning streaks grow, earn badges and end with a loss", () => {
+  const store = new Store(":memory:");
+  const badges: string[] = [];
+  const streaks = [true, true, true, false].map((win) => {
+    const game = new Game({ id: "t", timeControl: "3+0", engines: idle, store, bot: { color: "white", level: "easy" } });
+    let streak = -1;
+    const connection = {
+      send: (m: ServerMessage) => {
+        if (m.t === "end") streak = m.ratings!.black.streak;
+        if (m.t === "finds" && m.side === "black") badges.push(...m.finds.map(({ id }) => id));
+      },
+    };
+    game.connect(connection, "a");
+    const line = win ? "f2f3 e7e5 g2g4 d8h4" : "e2e4 f7f6 d2d4 g7g5 d1h5";
+    line.split(" ").forEach((uci, i) => game.move(connection, uci, i + 1));
+    return streak;
+  });
+  assert.deepEqual(streaks, [1, 2, 3, 0]);
+  assert.equal(badges.filter((id) => id === "on-fire").length, 1);
+  assert.equal(store.profile("a").bestStreak, 3);
+});
+
+test("a bot whose browser has gone doesn't lose on time", async () => {
+  const game = new Game({ id: "t", timeControl: "1+1", engines: idle, bot: { color: "black", level: "easy" }, clock: { initialMs: 40, incrementMs: 0 } });
+  const result = new Promise<ServerMessage>((resolve) => {
+    const connection = { send: (m: ServerMessage) => void (m.t === "end" && resolve(m)) };
+    game.connect(connection, "a");
+    ["e2e4", "e7e5", "d2d4"].forEach((uci, i) => game.move(connection, uci, i + 1));
+  });
+  assert.deepEqual(((await result) as Extract<ServerMessage, { t: "end" }>).result, { winner: null, reason: "aborted" });
+});
+
+test("running out of time loses", async () => {
+  const game = new Game({ id: "t", timeControl: "1+1", engines: idle, clock: { initialMs: 60, incrementMs: 0 } });
+  const result = new Promise<ServerMessage>((resolve) => {
+    const white = { send: (m: ServerMessage) => void (m.t === "end" && resolve(m)) };
+    const black = { send: () => {} };
+    game.seat("a", "white");
+    game.connect(white, "a");
+    game.connect(black, "b");
+    game.move(white, "e2e4", 1);
+    game.move(black, "e7e5", 2);
+  });
+  const end = (await result) as Extract<ServerMessage, { t: "end" }>;
+  assert.deepEqual(end.result, { winner: "black", reason: "timeout" });
+  assert.equal(end.clocks.white, 0);
+});
+
+test("a loss on time says how the board stood, and only once the game is over", async () => {
+  const losing = { analyse: async () => ({ score: -7.2, mate: null }) };
+  const game = new Game({ id: "t", timeControl: "1+1", engines: losing, clock: { initialMs: 400, incrementMs: 0 } });
+  const seen: ServerMessage[] = [];
+  await new Promise<void>((resolve) => {
+    const white = { send: (m: ServerMessage) => void (seen.push(m), m.t === "end" && resolve()) };
+    const black = { send: () => {} };
+    game.seat("a", "white");
+    game.connect(white, "a");
+    game.connect(black, "b");
+    game.move(white, "e2e4", 1);
+    game.move(black, "e7e5", 2);
+  });
+  const at = seen.findIndex(({ t }) => t === "end");
+  const end = seen[at] as Extract<ServerMessage, { t: "end" }>;
+  assert.deepEqual(end.result, { winner: "black", reason: "timeout", balance: { ahead: "black", lead: "crushing" } });
+  assert.ok(!JSON.stringify(seen.slice(0, at)).includes("balance"));
+});
+
+test("malformed messages are rejected", async () => {
+  for (const raw of ["", "null", "[]", "{}", '{"t":"constructor"}', '{"t":"create","timeControl":"toString"}', '{"t":"hello","token":"bot"}', '{"t":"move","uci":1,"ply":1}', '{"t":"emote","id":"toString"}', '{"t":"wear","slot":"hat","id":"nope"}', '{"t":"story","mission":"nope"}', '{"t":"solve","mission":"cube","moves":["toolong"]}']) {
+    assert.equal(parseMessage(raw), null, raw);
+  }
+  const socket = new WebSocket(url);
+  await new Promise((resolve) => socket.once("open", resolve));
+  socket.send("garbage");
+  assert.equal(await new Promise((resolve) => socket.once("close", resolve)), 1008);
+});
+
+test("only allowed sites can connect, floods are cut off, and idle connections are let go", async () => {
+  const strict = startServer(0, engines, new Store(":memory:"), { origins: ["https://chess.example"], idleMs: 300 });
+  await new Promise((resolve) => strict.once("listening", resolve));
+  const address = `ws://localhost:${(strict.address() as AddressInfo).port}`;
+  const open = (origin?: string) => new Promise<WebSocket | null>((resolve) => {
+    const socket = new WebSocket(address, { origin });
+    socket.once("open", () => resolve(socket)).once("error", () => resolve(null));
+  });
+  const closed = (socket: WebSocket) => new Promise<number>((resolve) => socket.once("close", resolve));
+  assert.equal(await open("https://evil.example"), null);
+  assert.equal(await open(), null);
+
+  const flooder = (await open("https://chess.example"))!;
+  const cut = closed(flooder);
+  flooder.send(JSON.stringify({ t: "hello", token: "a".repeat(16) }));
+  for (let i = 0; i < 60; i++) flooder.send(JSON.stringify({ t: "profile" }));
+  assert.equal(await cut, 1008);
+
+  const idler = (await open("https://chess.example"))!;
+  const seeker = (await open("https://chess.example"))!;
+  seeker.send(JSON.stringify({ t: "hello", token: "b".repeat(16) }));
+  seeker.send(JSON.stringify({ t: "seek", timeControl: "3+0", variant: "standard" }));
+  assert.equal(await closed(idler), IDLE_CLOSE);
+  assert.equal(seeker.readyState, WebSocket.OPEN);
+  seeker.terminate();
+  strict.close();
+});
+
+test("only matched games count for the leaderboard, separately for each time control", async () => {
+  const players = [await TestClient.connect(url), await TestClient.connect(url)];
+  const leaders = async (client: TestClient, timeControl: "1+1" | "3+2") => {
+    client.send({ t: "leaders", timeControl });
+    return (await client.next("leaders", (m) => m.timeControl === timeControl)).leaders;
+  };
+  for (const client of players) client.send({ t: "seek", timeControl: "1+1", variant: "standard" });
+  for (const client of players) client.send({ t: "join", id: (await client.next("created")).id });
+  const first = (await players[0].next("state", (m) => m.state.status === "playing")).state.you;
+  const [white, black] = first === "white" ? players : players.toReversed();
+  await play({ white, black }, "f2f3 e7e5 g2g4 d8h4");
+  await black.next("end");
+  const board = await leaders(black, "1+1");
+  assert.deepEqual(board.map(({ rank, rating, games, wins, you }) => [rank, rating, games, wins, you]), [[1, 1220, 1, 1, true], [2, 1180, 1, 0, false]]);
+  assert.ok(!JSON.stringify(board).includes(createHash("sha256").update(white.token).digest("hex")), "no ids on the wire");
+  assert.deepEqual(await leaders(black, "3+2"), []);
+  black.send({ t: "profile" });
+  const { profile } = await black.next("profile");
+  assert.deepEqual([profile.rating, profile.games, profile.ranked], [1200, 1, { "1+1": { rating: 1220, games: 1, wins: 1 } }]);
+});
+
+test("the lobby's top game is the strongest one on, and its result stays up for a moment", (t) => {
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  t.after(() => mock.timers.reset());
+  const store = new Store(":memory:");
+  const lobby = new Lobby(idle, store);
+  const start = (name: string, rating: number) => {
+    let id = "";
+    const players = [0, 1].map((n) => {
+      const token = `${name}-player-number-${n}`;
+      store.recordGame(token, rating - 1200, true, "3+0");
+      return { token, connection: { send: (m) => m.t === "created" && (id = m.id) } as Connection };
+    });
+    for (const { token, connection } of players) lobby.seek(token, connection, { timeControl: "3+0", variant: "standard" });
+    const game = lobby.find(id)!;
+    for (const { token, connection } of players) game.connect(connection, token);
+    const move = (uci: string) => players.forEach(({ connection }) => game.move(connection, uci, game.moves.length + 1));
+    return { id, move, resign: () => game.resign(players[0].connection) };
+  };
+  const seen: (TopGame | null)[] = [];
+  const follower: Connection = { send: (m) => m.t === "top" && seen.push(m.game) };
+  lobby.top.follow(follower);
+  assert.ok(seen.length === 1 && !seen[0]);
+
+  const weak = start("weak", 1100);
+  weak.move("e2e4");
+  assert.equal(seen.length, 1, "not until both sides have moved");
+  weak.move("e7e5");
+  const strong = start("strong", 1900);
+  strong.move("d2d4");
+  strong.move("d7d5");
+  const middling = start("middling", 1500);
+  middling.move("c2c4");
+  middling.move("c7c5");
+  weak.move("g1f3");
+  assert.deepEqual(seen.slice(1).map((game) => game!.id), [weak.id, strong.id]);
+  assert.deepEqual([seen[2]!.lastMove, seen[2]!.moves, seen[2]!.players.white.rating, "winner" in seen[2]!], ["d7d5", 2, 1900, false]);
+
+  strong.resign();
+  assert.ok(seen.at(-1)!.id === strong.id && seen.at(-1)!.winner);
+  mock.timers.tick(TOP_HOLD_MS);
+  assert.equal(seen.at(-1)!.id, middling.id);
+  middling.resign();
+  weak.resign();
+  mock.timers.tick(TOP_HOLD_MS);
+  assert.ok(seen.at(-1)!.id === middling.id && seen.at(-1)!.winner, "stays up when nothing else is on");
+
+  lobby.disconnected(follower);
+  const count = seen.length;
+  const next = start("next", 1300);
+  next.move("e2e4");
+  next.move("e7e5");
+  assert.equal(seen.length, count);
+  lobby.top.follow(follower);
+  assert.equal(seen.at(-1)!.id, next.id);
+});
+
+test("the leaderboard shows fifty players, plus your own place below them", () => {
+  const store = new Store(":memory:");
+  for (let i = 0; i < 60; i++) store.recordGame(`player-${i}`, i, true, "3+0");
+  const top = store.leaders("player-59", "3+0");
+  assert.deepEqual([top.length, top[0].rating, top[0].you, top[49].rank], [50, 1259, true, 50]);
+  const low = store.leaders("player-0", "3+0");
+  assert.deepEqual([low.length, low[50].rank, low[50].you, low[50].rating], [51, 60, true, 1200]);
+  assert.equal(store.leaders("stranger", "3+0").length, 50);
+});
