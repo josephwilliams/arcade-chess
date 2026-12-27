@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
-import { bannerFor, huntLine, type Critter, type Quiet } from "@/lib/phrases";
+import { BANNER_NODS, bannerFor, huntLine, nodLine, type Critter, type Nod, type Quiet } from "@/lib/phrases";
 import { frame, WHOLE_BOARD } from "@/lib/framing";
 import { playEffectSound, playSound } from "@/lib/sound";
 import type { Color, Fx } from "@/shared/protocol";
@@ -12,7 +12,8 @@ import { random } from "./pixel";
 export interface EffectsHandle {
   /** `square` is where it happens, e.g. the last move's destination. */
   /** `blunders` counts the blunders the losing side has made in a row, this one included. */
-  play(fx: Pick<Fx, "effect" | "side" | "intensity">, square: string, blunders?: number): void;
+  /** `banner` replaces the usual one, for a nod. */
+  play(fx: Pick<Fx, "effect" | "side" | "intensity">, square: string, blunders?: number, banner?: string): void;
   move(from: string, to: string, color: Color, capture: boolean, checkedKing: string | null, chain: number): void;
   /** A small word over an ordinary move. */
   quiet(kind: Quiet, square: string, side: Color): void;
@@ -20,6 +21,10 @@ export interface EffectsHandle {
   critter(critter: Critter, squares: string[], side: Color): number;
   /** Calls out a rare find. */
   headline(text: string, side: Color): void;
+  /** Names the opening, once it's settled. */
+  opening(name: string): void;
+  /** A nod to a famous chess moment, made by `side` on `square`. */
+  nod(nod: Nod, square: string, side: Color): void;
   /** Clears marks left by earlier moves, and sets the running capture count. */
   reset(chain: number): void;
   /** Pulls the camera in on these squares, or back out with null. */
@@ -81,11 +86,11 @@ export function Effects({ orientation, watching = false, advantage, level, hunti
   }, [orientation, viewer, advantage, level, hunting]);
 
   useImperativeHandle(ref, () => ({
-    play({ effect, side, intensity }, square, blunders = 1) {
+    play({ effect, side, intensity }, square, blunders = 1, nodded) {
       if (!effect || !side) return;
-      // Only a queen sacrifice gets a banner.
-      const banner = effect === "crack" && intensity === PUZZLE && side === viewer ? huntLine()
-        : effect === "sacrifice" && intensity < 5 ? null : bannerFor(effect, side, viewer);
+      // Only a queen sacrifice gets a banner, unless it's a nod.
+      const banner = nodded ?? (effect === "crack" && intensity === PUZZLE && side === viewer ? huntLine()
+        : effect === "sacrifice" && intensity < 5 ? null : bannerFor(effect, side, viewer));
       const strength = arena.current!.play(effect, side, intensity, square, banner, blunders);
       if (!matchMedia("(prefers-reduced-motion: reduce)").matches) shake(stage.current!, strength);
       // Their blunder is your chance, so it sounds like one.
@@ -103,6 +108,25 @@ export function Effects({ orientation, watching = false, advantage, level, hunti
       return arena.current!.critter(critter, squares, side);
     },
     headline: (text, side) => arena.current!.headline(text, side),
+    opening(name) {
+      arena.current!.opening(name);
+      setAnnouncement(name);
+    },
+    nod(nod, square, side) {
+      const text = nodLine(nod);
+      if (BANNER_NODS.includes(nod)) {
+        arena.current!.nod(text, side);
+        playSound("badge");
+        setAnnouncement(text);
+        return;
+      }
+      const bang = nod === "c4";
+      arena.current!.callOut(text, square, side, bang);
+      if (bang) {
+        playEffectSound("explosion", 1);
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) shake(stage.current!, 1);
+      } else playSound("badge");
+    },
     reset: (chain) => arena.current!.reset(chain),
     zoom(squares) {
       const view = squares ? frame(squares, orientation) : WHOLE_BOARD;

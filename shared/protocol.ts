@@ -230,6 +230,8 @@ export type ServerMessage =
   | { t: "move"; ply: number; uci: string; clocks: Clocks }
   | ({ t: "fx" } & Fx)
   | { t: "finds"; side: Color; finds: Find[] }
+  /** The opening, once no named line goes further or the game has left them all. */
+  | { t: "opening"; name: string }
   | { t: "emote"; from: Sender; id: EmoteId }
   | { t: "throw"; from: Sender; item: ThrowId; at: Color }
   | { t: "crowd"; crowd: Spectator[] }

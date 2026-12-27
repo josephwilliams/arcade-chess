@@ -1,7 +1,7 @@
 import { pawnAttacks } from "chessops/attacks";
 import { castlingSide } from "chessops/chess";
 import { makeSquare, parseUci, squareFile, squareRank } from "chessops/util";
-import type { Critter, Quiet } from "@/lib/phrases";
+import type { Critter, Nod, Quiet } from "@/lib/phrases";
 import { playCombo, playSound } from "@/lib/sound";
 import { captureChain, positionAfter, type Line } from "@/shared/chess";
 import type { EffectsHandle } from "./Effects";
@@ -54,9 +54,18 @@ export function critterOn({ start, moves }: Line): { critter: Critter; squares: 
   return null;
 }
 
+/** A pawn move with a nod of its own, from the rules alone: landing on c4, or Black's f-pawn one step. */
+export function moveNod({ start, moves }: Line): Nod | null {
+  const move = parseUci(moves.at(-1)!);
+  const before = positionAfter(moves.slice(0, -1), start);
+  if (!move || !("from" in move) || before.board.getRole(move.from) !== "pawn") return null;
+  if (makeSquare(move.to) === "c4") return "c4";
+  return moves.at(-1) === "f7f6" ? "f6" : null;
+}
+
 /** A small word for a move the engine had nothing to say about. It says nothing about how good the move was. */
 export function showQuiet(line: Line, effects: EffectsHandle | null) {
-  // Captures in a row already have the combo counter, and a critter has its own shout.
-  if (captureChain(line.moves, line.start) >= 2 || critterOn(line)) return;
+  // Captures in a row already have the combo counter, and a critter or a nod has its own shout.
+  if (captureChain(line.moves, line.start) >= 2 || critterOn(line) || moveNod(line)) return;
   effects?.quiet(quietKind(line), line.moves.at(-1)!.slice(2, 4), line.moves.length % 2 ? "white" : "black");
 }

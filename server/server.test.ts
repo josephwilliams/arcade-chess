@@ -86,6 +86,7 @@ test("Scholar's Mate ends in FATALITY, with no engine data on the wire", async (
     move: ["clocks", "ply", "uci"],
     fx: ["advantage", "effect", "intensity", "level", "ply", "side"],
     finds: ["finds", "side"],
+    opening: ["name"],
     profile: ["profile"],
     end: ["clocks", "ratings", "result", "score"],
     emote: ["from", "id"],
@@ -423,6 +424,27 @@ test("a goo is announced once, and only to whoever won it", () => {
   assert.deepEqual(play(`${promote} b7a8r`), { white: [], black: [] });
   assert.ok(isUnlocked(GOOS.find(({ id }) => id === "spawn")!, store.found("white")));
   assert.deepEqual(play("e2e3 a7a5 d1h5 a8a6 h5a5 h7h5 h2h4 a6h6 a5c7 f7f6 c7d7 e8f7 d7b7 d8d3 b7b8 d3h7 b8c8 f7g6 c8e6"), { white: ["leftovers", "ice"], black: [] });
+});
+
+test("the opening is named for everyone once it's settled, and only once", () => {
+  const named = (line: string) => {
+    const seen: Record<Color, string[]> = { white: [], black: [] };
+    const game = new Game({ id: "opening", timeControl: "3+0", engines: idle });
+    const seats = (["white", "black"] as const).map((color) => {
+      game.seat(color, color);
+      const connection = { send: (m: ServerMessage) => void (m.t === "opening" && seen[color].push(m.name)) };
+      game.connect(connection, color);
+      return connection;
+    });
+    line.split(" ").forEach((uci, i) => game.move(seats[i % 2], uci, i + 1));
+    assert.deepEqual(seen.white, seen.black);
+    return seen.white;
+  };
+  // Nothing named goes further.
+  assert.deepEqual(named("e2e4 e7e5 e1e2"), ["Bongcloud Attack"]);
+  // Named lines go on from 4. b4, so it waits until the game leaves them.
+  assert.deepEqual(named("e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 b2b4"), []);
+  assert.deepEqual(named("e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 b2b4 h7h6 h2h3 a7a6"), ["Italian Game: Evans Gambit"]);
 });
 
 test("the daily dare pays out once a day and counts days in a row", () => {

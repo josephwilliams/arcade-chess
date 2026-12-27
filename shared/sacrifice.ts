@@ -84,10 +84,13 @@ export interface Offer {
  * or a queen left behind for the taking. Neither counts what was already lost before the move.
  */
 export function sacrificeOf({ start, moves }: Line): Offer | null {
-  const move = parseUci(moves.at(-1)!);
+  return sacrificeBetween(positionAfter(moves.slice(0, -1), start), positionAfter(moves, start), moves.at(-1)!);
+}
+
+/** `sacrificeOf` for a move `uci` from `before` to `after`, for whoever already has both positions. */
+export function sacrificeBetween(before: Chess, after: Chess, uci: string): Offer | null {
+  const move = parseUci(uci);
   if (!move || !("from" in move)) return null;
-  const before = positionAfter(moves.slice(0, -1), start);
-  const after = positionAfter(moves, start);
   const mover = before.turn;
   const victim = before.board.get(move.to);
   const taken = victim && victim.color !== mover ? VALUE[victim.role] : 0;
@@ -113,7 +116,9 @@ export function sacrificeOf({ start, moves }: Line): Offer | null {
 
 /** Where the last move captured, if it did. */
 export function tookOn({ start, moves }: Line): string | null {
-  const before = positionAfter(moves.slice(0, -1), start);
-  const after = positionAfter(moves, start);
-  return after.board.occupied.size() < before.board.occupied.size() ? moves.at(-1)!.slice(2, 4) : null;
+  return tookBetween(positionAfter(moves.slice(0, -1), start), positionAfter(moves, start), moves.at(-1)!);
 }
+
+/** `tookOn` for a move `uci` from `before` to `after`. */
+export const tookBetween = (before: Chess, after: Chess, uci: string): string | null =>
+  after.board.occupied.size() < before.board.occupied.size() ? uci.slice(2, 4) : null;

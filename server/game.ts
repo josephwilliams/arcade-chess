@@ -4,7 +4,7 @@ import { positionAfter, positionKey, STANDARD, tryPlay, type Line, type Start } 
 import { dareFor, today } from "../shared/dares";
 import { DRAWN, initialFxState, nextFx, balanceOf, START, type FxState } from "../shared/effects";
 import type { EmoteId, ThrowId } from "../shared/emotes";
-import { sacrificeOf, tookOn } from "../shared/sacrifice";
+import { sacrificeBetween, tookBetween } from "../shared/sacrifice";
 import type {
   BotLevel,
   Clocks,
@@ -29,7 +29,7 @@ import type { Eval } from "../shared/uci";
 import { gooFrom } from "../shared/wardrobe";
 import { eloChange } from "./elo";
 import { DARE_BADGES, DARE_STREAK_BADGES, FeatTracker, RANK_BADGES, STORY_BADGES, STREAK_BADGES, type Feat } from "./feats";
-import { openingAt, openingId } from "./openings";
+import { openingAt, openingId, theoryGoesOn } from "./openings";
 import type { Store } from "./store";
 import { BOT_PLAYERS, FIRST_MOVE_MS, FX_DELAY_MS } from "./tuning";
 
@@ -87,6 +87,8 @@ export class Game {
   private fxState: FxState = initialFxState;
   private feats: FeatTracker;
   private opening = "";
+  /** The opening last called out to everyone. */
+  private named = "";
   private clock: { initialMs: number; incrementMs: number };
   private remaining: Record<Color, number>;
   /** Clock times after each ply, so takebacks can restore them. */
@@ -150,6 +152,8 @@ export class Game {
     if (!color) return;
     const mover = this.pos.turn;
     const allowed = this.status === "playing" && (mover === color || mover === this.bot) && ply === this.moves.length + 1;
+    // Kept so the move's effects can compare before and after without replaying the game.
+    const before = allowed ? this.pos.clone() : null;
     const standard = allowed ? tryPlay(this.pos, uci, this.start.chess960) : null;
     // Illegal, late or out of turn: put that player's board right again.
     if (!standard) return this.resync(color);
@@ -167,7 +171,7 @@ export class Game {
     const result = this.boardResult(mover, key) ?? this.missionResult(mover, feats);
     this.broadcast({ t: "move", ply, uci: standard, clocks: this.clocks() });
     this.announceMove(mover, feats, key);
-    if (!this.bot) this.scheduleFx(ply, mover, key, result);
+    if (!this.bot) this.scheduleFx(ply, mover, key, result, before!, standard);
     if (result) return this.finish(result);
     this.startTurn();
     this.options.onChange?.(this);
@@ -334,6 +338,11 @@ export class Game {
       this.opening = opening;
       items.push({ id: openingId(opening), name: opening, group: "Openings", big: false });
     }
+    // Called out once it's settled: no named line goes further, or the game just left them all.
+    if (this.opening && !theoryGoesOn(key) && this.opening !== this.named) {
+      this.named = this.opening;
+      this.broadcast({ t: "opening", name: this.opening });
+    }
     this.announce(mover, items);
   }
 
@@ -341,17 +350,22 @@ export class Game {
     if (!items.length) return;
     const token = this.seats[side];
     const { store } = this.options;
-    const finds = items.map(({ id, name, group, big }): Find => {
-      const goo = token && store ? gooFrom(id, store.found(token)) : null;
-      return { id, name, group, big, isNew: (token && store?.award(token, id)) || false, goo };
-    });
+    // Looked up once: which goo a badge unlocks depends on what was found before this move.
+    const find = () => {
+      const found = token && store ? store.found(token) : null;
+      return items.map(({ id, name, group, big }): Find => {
+        const goo = found ? gooFrom(id, found) : null;
+        return { id, name, group, big, isNew: (token && store?.award(token, id)) || false, goo };
+      });
+    };
+    const finds = store ? store.together(find) : find();
     for (const [connection, seat] of this.connections) {
       // Whether it's new is only the finder's business.
       connection.send({ t: "finds", side, finds: seat === side ? finds : finds.map((find) => ({ ...find, isNew: false, goo: null })) });
     }
   }
 
-  private scheduleFx(ply: number, mover: Color, key: string, result: GameResult | null) {
+  private scheduleFx(ply: number, mover: Color, key: string, result: GameResult | null, before: Chess, standard: string) {
     if (result) this.evals[ply] = result.winner ? null : DRAWN;
     else {
       void this.options.engines.analyse({ start: this.start, moves: [...this.moves] }, key, this.evals.slice(Math.max(0, ply - 2), ply)).then((value) => {
@@ -359,9 +373,8 @@ export class Game {
       });
     }
 
-    const line = { start: this.start, moves: [...this.moves] };
-    const offer = result ? null : sacrificeOf(line);
-    const took = tookOn(line);
+    const offer = result ? null : sacrificeBetween(before, this.pos, standard);
+    const took = tookBetween(before, this.pos, standard);
     // Fixed delay on every move, so timing says nothing about the position.
     setTimeout(() => {
       const { state, fx } = nextFx(this.fxState, {

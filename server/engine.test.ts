@@ -81,3 +81,26 @@ test("a quick look settles quiet moves, and swings get the full search", async (
   const blunder = await engines.analyse({ start: STANDARD, moves: "e2e4 e7e5 g1f3 d8g5".split(" ") }, "blunder", [START, START]);
   assert.ok(blunder!.score > 5);
 });
+
+test("the move the last search expected keeps its score without a search", async () => {
+  const first = await engines.analyse({ start: STANDARD, moves: ["e2e4"] }, "expecting", [START]);
+  assert.ok(first?.bestMove);
+  const reply = await engines.analyse({ start: STANDARD, moves: ["e2e4", first.bestMove] }, "expected", [START, first]);
+  assert.deepEqual(reply, { score: first.score, mate: first.mate });
+  const other = first.bestMove === "e7e5" ? "c7c5" : "e7e5";
+  const searched = await engines.analyse({ start: STANDARD, moves: ["e2e4", other] }, "unexpected", [START, first]);
+  assert.ok(searched?.bestMove);
+});
+
+test("a search that waits for a busy engine runs its quicker version", async () => {
+  const pool = new EnginePool(1);
+  await pool.ready;
+  const line = { start: STANDARD, moves: ["e2e4"] };
+  const slow = pool.search(line, { options: ["MultiPV value 1"], go: "go movetime 100" });
+  const waiting = pool.search(line, { options: ["MultiPV value 1"], go: "go nodes 2000" }, { options: ["MultiPV value 1"], go: "go nodes 500" });
+  assert.equal((await slow)!.quick, false);
+  assert.equal((await waiting)!.quick, true);
+  // Nothing waiting, so the full search.
+  assert.equal((await pool.search(line, { options: ["MultiPV value 1"], go: "go nodes 2000" }, { options: ["MultiPV value 1"], go: "go nodes 500" }))!.quick, false);
+  pool.close();
+});

@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { makeSquare } from "chessops/util";
+import { makeSquare, parseSquare } from "chessops/util";
 import { BotBrain } from "@/lib/brain";
 import { lineFor } from "@/lib/chatter";
 import { rememberBot } from "@/lib/myBot";
-import { endingFor, REASONS, solvedLine } from "@/lib/phrases";
+import { endingFor, nodLine, openingNod, REASONS, solvedLine, type Nod } from "@/lib/phrases";
 import type { Mood } from "@/lib/pixelbot";
 import { playSound, prepareAudio, startMusic, stopMusic } from "@/lib/sound";
 import { send, subscribe } from "@/lib/socket";
@@ -34,7 +34,7 @@ import { PieceBadges } from "./PieceBadges";
 import { PlayerCard, type Bubble, type Splat } from "./PlayerCard";
 import { ProfaneButton } from "./ProfaneButton";
 import { ShareReplay } from "./ShareReplay";
-import { critterOn, showMove, showQuiet } from "./showMove";
+import { critterOn, moveNod, showMove, showQuiet } from "./showMove";
 import { useKillcam } from "./useKillcam";
 
 const other = (color: Color): Color => (color === "white" ? "black" : "white");
@@ -137,8 +137,11 @@ export function GameScreen({ id }: { id: string }) {
     setBlunderer(null);
     setHunting(false);
     showMove(next, effects.current);
+    const mover = next.moves.length % 2 ? "white" : "black";
     const critter = critterOn(next);
-    if (critter) board.current?.hide(critter.squares, effects.current?.critter(critter.critter, critter.squares, next.moves.length % 2 ? "white" : "black") ?? 0);
+    if (critter) board.current?.hide(critter.squares, effects.current?.critter(critter.critter, critter.squares, mover) ?? 0);
+    const nod = !critter && moveNod(next);
+    if (nod) effects.current?.nod(nod, uci.slice(2, 4), mover);
     showDoomed();
     const mourned = pieceDeeds(next).fallen.slice(pieceDeeds(before).fallen.length).find(({ kills }) => kills.length >= FAMOUS);
     if (mourned && !inStory.current) effects.current?.headline(`${mourned.name} is down`, other(mourned.color));
@@ -161,6 +164,8 @@ export function GameScreen({ id }: { id: string }) {
     let hunted: number | null = null;
     /** The latest blunder, and how many its side has made in a row. */
     let streak = { side: null as Color | null, ply: 0, count: 0 };
+    /** Opening nods already made this game. */
+    const nodded = new Set<Nod>();
 
     /** A bot talks, if it's a bot and it hasn't just said something. */
     function chatter(moment: "start" | "ouch" | "gloat" | "capture" | "won" | "lost", force = false) {
@@ -196,8 +201,14 @@ export function GameScreen({ id }: { id: string }) {
       const onKing = fx.effect === "fatality" || fx.effect === "finish_him";
       // An escape shows where the blunder was.
       const square = onKing ? kingSquare({ start: shown.current.start, moves }, loser) : moves.at(fx.effect === "escaped" ? -2 : -1)!.slice(2, 4);
-      effects.current?.play(fx, square, fx.effect === "crack" ? streak.count : 1);
+      effects.current?.play(fx, square, fx.effect === "crack" ? streak.count : 1, fx.effect === "sacrifice" ? sacrificeNod(moves, square) : undefined);
       if (solved) effects.current?.headline(solvedLine(), fx.side);
+    }
+
+    /** A rook sacrifice always gets its nod once it's taken, and a queen sacrifice now and then. */
+    function sacrificeNod(moves: string[], square: string) {
+      const role = positionAfter(moves.slice(0, -1), shown.current.start).board.getRole(parseSquare(square)!);
+      return role === "rook" ? nodLine("rook") : role === "queen" && Math.random() < 1 / 3 ? nodLine("queen") : undefined;
     }
 
     function onFinds(side: Color, finds: Find[]) {
@@ -205,6 +216,13 @@ export function GameScreen({ id }: { id: string }) {
       setFeed((current) => [...items.toReversed(), ...current]);
       setGoos((current) => [...current, ...finds.flatMap(({ goo }) => goo ?? [])]);
       for (const { big, name } of finds) if (big) effects.current?.headline(name, side);
+      for (const { group, name } of finds) {
+        const nod = group === "Openings" && openingNod(name);
+        if (nod && !nodded.has(nod)) {
+          nodded.add(nod);
+          effects.current?.nod(nod, "", side);
+        }
+      }
       if (finds.some(({ isNew }) => isNew)) playSound("newBadge");
       else if (finds.some(({ big }) => big)) playSound("badge");
     }
@@ -266,6 +284,8 @@ export function GameScreen({ id }: { id: string }) {
           return onFx(message);
         case "finds":
           return onFinds(message.side, message.finds);
+        case "opening":
+          return effects.current?.opening(message.name);
         case "emote": {
           const { from, id } = message;
           const mine = from === state?.you && !state.watching;

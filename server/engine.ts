@@ -3,12 +3,21 @@ import { createInterface } from "node:readline";
 import type { Line } from "../shared/chess";
 import { EVAL_SEARCH, mayBeBlunder, PUZZLE_SEARCH, scoreReader, searchCommands, turnOf, type Eval, type Search, type SearchResult } from "../shared/uci";
 import {
+  BUSY_NODES,
+  BUSY_PUZZLE_NODES,
+  BUSY_WAIT_MS,
   CACHE_PLIES,
   CACHE_SIZE,
   EVAL_HASH_MB,
+  EVAL_MAX_MS,
   EVAL_POOL_SIZE,
   MAX_QUEUE_MS,
 } from "./tuning";
+
+/** The same search on fewer nodes, for when the engines are swamped. */
+const quicker = ({ options }: Search, nodes: number): Search => ({ options, go: `go nodes ${nodes} movetime ${EVAL_MAX_MS}` });
+const BUSY_EVAL = quicker(EVAL_SEARCH, BUSY_NODES);
+const BUSY_PUZZLE = quicker(PUZZLE_SEARCH, BUSY_PUZZLE_NODES);
 
 class UciProcess {
   private child: ChildProcessWithoutNullStreams;
@@ -50,9 +59,14 @@ class UciProcess {
 interface Job {
   line: Line;
   search: Search;
+  /** Run instead if the job waited for an engine. */
+  busy?: Search;
   queuedAt: number;
-  resolve: (result: SearchResult | null) => void;
+  resolve: (result: PoolResult | null) => void;
 }
+
+/** `quick` if the search was cut short because the engines were busy. */
+export type PoolResult = SearchResult & { quick: boolean };
 
 export class EnginePool {
   private idle: UciProcess[] = [];
@@ -65,10 +79,13 @@ export class EnginePool {
     this.ready = Promise.all(Array.from({ length: size }, () => this.launch()));
   }
 
-  /** Resolves to null if the search was dropped or its process died. */
-  search(line: Line, search = EVAL_SEARCH): Promise<SearchResult | null> {
+  /** How many searches have run, and how many of them were quicker ones. */
+  readonly counts = { searches: 0, quick: 0 };
+
+  /** Resolves to null if the search was dropped or its process died. Runs `busy` instead if it had to wait. */
+  search(line: Line, search = EVAL_SEARCH, busy?: Search): Promise<PoolResult | null> {
     return new Promise((resolve) => {
-      this.queue.push({ line, search, queuedAt: Date.now(), resolve });
+      this.queue.push({ line, search, busy, queuedAt: Date.now(), resolve });
       this.drain();
     });
   }
@@ -96,16 +113,20 @@ export class EnginePool {
   private drain() {
     while (this.idle.length && this.queue.length) {
       const job = this.queue.shift()!;
-      if (Date.now() - job.queuedAt > this.maxQueueMs) {
+      const waited = Date.now() - job.queuedAt;
+      if (waited > this.maxQueueMs) {
         job.resolve(null);
         continue;
       }
+      const quick = !!job.busy && waited >= BUSY_WAIT_MS;
+      this.counts.searches++;
+      if (quick) this.counts.quick++;
       const engine = this.idle.pop()!;
       this.active.set(engine, job);
-      void engine.run(job.line, job.search).then((result) => {
+      void engine.run(job.line, quick ? job.busy! : job.search).then((result) => {
         this.active.delete(engine);
         this.idle.push(engine);
-        job.resolve(result);
+        job.resolve({ ...result, quick });
         this.drain();
       });
     }
@@ -119,24 +140,42 @@ export class Engines {
   private cache = new Map<string, Eval>();
   readonly ready: Promise<unknown>;
 
+  private reporting: ReturnType<typeof setInterval>;
+
   constructor(size = EVAL_POOL_SIZE) {
     this.pool = new EnginePool(size);
     this.ready = this.pool.ready;
+    // Says so in the log when the engines couldn't keep up, so it shows when to give the server more room.
+    let last = { ...this.pool.counts };
+    this.reporting = setInterval(() => {
+      const { searches, quick } = this.pool.counts;
+      if (quick > last.quick) console.log(`Busy: ${quick - last.quick} of ${searches - last.searches} searches in the last minute were quicker ones`);
+      last = { searches, quick };
+    }, 60_000);
+    this.reporting.unref();
   }
 
-  /** Every move gets a full search. A swing big enough to be a blunder also gets the puzzle search. */
+  /** Every move gets a quick search, unless it's the one expected. A move that may be a blunder also gets the puzzle search. */
   analyse = async (line: Line, key: string, before: (Eval | null)[] = []): Promise<Eval | null> => {
     const cacheable = line.moves.length <= CACHE_PLIES;
     const cached = cacheable && this.cache.get(key);
     if (cached) return cached;
-    let result = await this.pool.search(line);
-    if (result?.eval && mayBeBlunder(result.eval, before.at(-1))) result = (await this.pool.search(line, PUZZLE_SEARCH)) ?? result;
-    if (cacheable && result?.eval) {
+    const previous = before.at(-1);
+    // The move the last search expected barely changes the score, so a quarter of searches can be skipped.
+    if (previous?.bestMove && previous.bestMove === line.moves.at(-1)) return { score: previous.score, mate: previous.mate };
+    let result = await this.pool.search(line, EVAL_SEARCH, BUSY_EVAL);
+    if (result?.eval && mayBeBlunder(line, result.eval, previous)) result = (await this.pool.search(line, PUZZLE_SEARCH, BUSY_PUZZLE)) ?? result;
+    const value = result?.eval ? { ...result.eval, bestMove: result.bestMove } : null;
+    // A quicker search is good enough for now, but not to keep.
+    if (cacheable && value && !result!.quick) {
       if (this.cache.size >= CACHE_SIZE) this.cache.delete(this.cache.keys().next().value!);
-      this.cache.set(key, result.eval);
+      this.cache.set(key, value);
     }
-    return result?.eval ?? null;
+    return value;
   };
 
-  close = () => this.pool.close();
+  close = () => {
+    clearInterval(this.reporting);
+    this.pool.close();
+  };
 }

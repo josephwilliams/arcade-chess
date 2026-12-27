@@ -235,3 +235,30 @@ export function endingFor({ winner, reason }: GameResult, viewer: Color | null) 
   if (winner) return told(book().endings[reason], winner, viewer);
   return reason === "aborted" ? null : say(book().draws);
 }
+
+/**
+ * Nods to famous chess moments and the people who made them famous, never named. Everyone sees the same words.
+ * The Bongcloud and en passant have badges with headlines of their own.
+ */
+export type Nod = "rook" | "queen" | "b4" | "stafford" | "c4" | "f6";
+/** Full-size banners. The rest are shouts over the square. */
+export const BANNER_NODS: Nod[] = ["rook", "queen", "b4", "stafford"];
+const NODS: Record<Nod, string[]> = {
+  // A rook sacrifice, once it's taken.
+  rook: ["THE ROOOOOK", "THE ROOOOOOOK"],
+  // Now and then for a queen sacrifice, once it's taken.
+  queen: ["OH NO, MY QUEEN"],
+  // The Evans Gambit.
+  b4: ["B4!!", "PAWN TO B4", "ALWAYS B4"],
+  stafford: ["OH NO, MY PAWN"],
+  // A pawn landing on c4.
+  c4: ["C4!", "KABOOM!", "FIRE IN THE HOLE!"],
+  // Black's f-pawn, one step.
+  f6: ["NEVER PLAY F6!"],
+};
+export const nodLine = (nod: Nod) => (NODS[nod].length > 1 ? say(NODS[nod]) : NODS[nod][0]);
+/** The nod for an opening the game just reached, by its name. */
+export function openingNod(name: string): Nod | null {
+  if (name.includes("Evans Gambit")) return "b4";
+  return name.includes("Stafford Gambit") ? "stafford" : null;
+}

@@ -1,7 +1,7 @@
 import { WHOLE_BOARD } from "@/lib/framing";
 import { blunderComboFor, comboWord, critterLine, quietFor, shoutFor, type Critter, type Quiet } from "@/lib/phrases";
 import type { Color, EffectName } from "@/shared/protocol";
-import { PUZZLE } from "@/shared/tuning";
+import { FX_DELAY_MS, PUZZLE } from "@/shared/tuning";
 import {
   BLUE,
   canvasFont,
@@ -22,6 +22,9 @@ import {
   type Point,
 } from "./pixel";
 import { drawOctopusHead, drawPig, OCTOPUS_COLORS, PINK, VIOLET } from "./critters";
+
+/** Pale lettering for opening names, so they don't read as anyone's colour. */
+const CHALK: Palette = { ink: "#14142a", deep: "#5d6283", main: "#c4c9e2", hot: "#eceffa", core: "#ffffff" };
 
 /** The canvas extends past the board on every side by this share of its width. */
 export const BLEED = 0.2;
@@ -64,6 +67,8 @@ export class Arena {
   private margin = 0;
   private entities: Entity[] = [];
   private banner: Entity | null = null;
+  /** The opening waiting for the middle of the board to be clear. */
+  private pendingOpening: { name: string; readyAt: number } | null = null;
   /** The part of the board on screen, as shares of its width. Smaller while the killcam is zoomed in. */
   view = WHOLE_BOARD;
   private lastFlash = -Infinity;
@@ -238,6 +243,53 @@ export class Arena {
     if (this.waiting.length > 3) this.waiting.shift();
   }
 
+  /** Names the opening across the middle of the board once it's settled, after that move's effect and any banner. */
+  opening(name: string) {
+    this.pendingOpening = { name, readyAt: performance.now() + FX_DELAY_MS + 100 };
+  }
+
+  /** The family big, the variation under it. Steps aside for any banner. */
+  private openingTitle(name: string): Entity {
+    const [family, variation] = name.split(": ");
+    return {
+      startsAt: this.now,
+      lifeMs: 2_400,
+      draw: (t) => {
+        if (this.banner) return;
+        const width = Math.round(this.board * 0.92);
+        const shine = this.shine();
+        const big = letteringBlock(family.toUpperCase(), this.font, this.smallFont, width, Math.round(this.unit * 1.2), CHALK, shine);
+        const small = variation && letteringBlock(variation.toUpperCase(), this.font, this.smallFont, width, Math.round(this.unit * 0.7), GOLD, shine);
+        const gap = this.unit * 0.15;
+        let top = this.margin + (this.board - big.height - (small ? small.height + gap : 0)) / 2;
+        const slide = this.calm ? 0 : (Math.max(0, 1 - t * 6) + Math.max(0, (t - 0.9) / 0.1)) ** 2 * this.board;
+        for (const sprite of small ? [big, small] : [big]) {
+          drawWobbled(this.ctx, sprite, this.margin + (this.board - sprite.width) / 2, top, (row) => (row % 2 ? slide : -slide));
+          top += sprite.height + gap;
+        }
+      },
+    };
+  }
+
+  /** A nod to a famous chess moment, full-size in the colours of whoever made it. */
+  nod(text: string, side: Color) {
+    this.stirredAt = performance.now();
+    this.showBanner(text, this.palette(side), false, 1_400);
+  }
+
+  /** A nod shouted over the square. C4 goes off with a small bang. */
+  callOut(text: string, square: string, side: Color, bang: boolean) {
+    const at = this.centre(square);
+    const palette = this.palette(side);
+    if (bang) {
+      this.ring(at, GOLD, 1.4);
+      this.sparks(at, GOLD, 26, 1.6);
+      this.sparks(at, palette, 14, 1);
+      this.flash(palette.hot);
+    }
+    this.shout(text, bang ? GOLD : palette, at, bang ? 1 : 0.8);
+  }
+
   /** Returns how hard the board should shake, 0 to 5. */
   play(effect: EffectName, side: Color, intensity: number, square: string, banner: string | null, blunders = 1): number {
     const palette = this.palette(side);
@@ -342,6 +394,11 @@ export class Arena {
     for (const entity of this.entities) this.drawEntity(entity);
     this.drawCombo();
     if (this.headlines && now >= this.headlines.startsAt + this.headlines.lifeMs) this.headlines = null;
+    const opening = this.pendingOpening;
+    if (opening && !this.headlines && !this.banner && now >= opening.readyAt) {
+      this.headlines = this.openingTitle(opening.name);
+      this.pendingOpening = null;
+    }
     this.headlines ??= this.waiting.shift()?.() ?? null;
     if (this.headlines) this.drawEntity(this.headlines);
     if (this.banner && now >= this.banner.startsAt + this.banner.lifeMs) this.banner = null;

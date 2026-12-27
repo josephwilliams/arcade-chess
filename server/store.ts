@@ -1,7 +1,7 @@
 import { createHash, randomInt } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { STANDARD } from "../shared/chess";
 import { today } from "../shared/dares";
 import { nameFrom } from "../shared/names";
@@ -54,12 +54,21 @@ const newSeed = () => randomInt(2 ** 31);
 /** Player profiles, badges and finished games. Players are anonymous: the key is a hash of their browser's secret token. */
 export class Store {
   private db: DatabaseSync;
+  /** Preparing a statement costs more than running it, and the same few run on every move. */
+  private statements = new Map<string, StatementSync>();
+  private prepare(sql: string): StatementSync {
+    let statement = this.statements.get(sql);
+    if (!statement) this.statements.set(sql, (statement = this.db.prepare(sql)));
+    return statement;
+  }
 
   constructor(path = process.env.DATABASE_PATH ?? "data/arcade.db") {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      -- Safe with WAL: a crash loses nothing, and power loss at worst the last moment's badges.
+      PRAGMA synchronous = NORMAL;
       CREATE TABLE IF NOT EXISTS players (
         id TEXT PRIMARY KEY,
         name INTEGER NOT NULL,
@@ -97,7 +106,7 @@ export class Store {
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS ladder_order ON ladder (time_control, rating DESC, wins DESC, player);
     `);
-    const existing = new Set(this.db.prepare("SELECT name FROM pragma_table_info('players')").all().map(({ name }) => name));
+    const existing = new Set(this.prepare("SELECT name FROM pragma_table_info('players')").all().map(({ name }) => name));
     for (const [name, type] of Object.entries(LATER_COLUMNS)) {
       if (!existing.has(name)) this.db.exec(`ALTER TABLE players ADD COLUMN ${name} ${type}`);
     }
@@ -125,7 +134,7 @@ export class Store {
   }
 
   found(token: string): Record<string, number> {
-    const rows = this.db.prepare("SELECT item, times FROM found WHERE player = ?").all(key(token));
+    const rows = this.prepare("SELECT item, times FROM found WHERE player = ?").all(key(token));
     return Object.fromEntries(rows.map(({ item, times }) => [item, times])) as Record<string, number>;
   }
 
@@ -137,15 +146,14 @@ export class Store {
   }
 
   private ranked(token: string): Profile["ranked"] {
-    const rows = this.db.prepare("SELECT time_control, rating, games, wins FROM ladder WHERE player = ?").all(key(token));
+    const rows = this.prepare("SELECT time_control, rating, games, wins FROM ladder WHERE player = ?").all(key(token));
     return Object.fromEntries(rows.map(({ time_control, ...standing }) => [time_control, standing]));
   }
 
   /** The best at a time control, then `token`'s own place if it's further down. */
   leaders(token: string, timeControl: TimeControlId): Leader[] {
     const id = key(token);
-    const rows = this.db
-      .prepare(`
+    const rows = this.prepare(`
         SELECT * FROM (
           SELECT ladder.player, ladder.rating AS ladder_rating, ladder.games AS ladder_games, ladder.wins AS ladder_wins,
             ROW_NUMBER() OVER (ORDER BY ladder.rating DESC, ladder.wins DESC, ladder.player) AS rank
@@ -166,13 +174,13 @@ export class Store {
   reroll(token: string, what: "name" | "bot") {
     this.row(token);
     // Colours go round in order, so every press shows a new one.
-    if (what === "bot") this.db.prepare("UPDATE players SET bot = (bot + 1) % 2147483648 WHERE id = ?").run(key(token));
-    else this.db.prepare("UPDATE players SET name = ? WHERE id = ?").run(newSeed(), key(token));
+    if (what === "bot") this.prepare("UPDATE players SET bot = (bot + 1) % 2147483648 WHERE id = ?").run(key(token));
+    else this.prepare("UPDATE players SET name = ? WHERE id = ?").run(newSeed(), key(token));
   }
 
   wear(token: string, slot: Slot, item: string | null) {
     this.row(token);
-    this.db.prepare(`UPDATE players SET ${{ goo: "goo", piece: "piece", hat: "hat", dance: "dance" }[slot]} = ? WHERE id = ?`).run(slot === "goo" ? (item ?? "goo") : slot === "piece" ? (item ?? "pawn") : item, key(token));
+    this.prepare(`UPDATE players SET ${{ goo: "goo", piece: "piece", hat: "hat", dance: "dance" }[slot]} = ? WHERE id = ?`).run(slot === "goo" ? (item ?? "goo") : slot === "piece" ? (item ?? "pawn") : item, key(token));
   }
 
   /** `ladder` is the time control of a matched game, whose own rating moves instead of the general one. */
@@ -180,14 +188,12 @@ export class Store {
     const row = this.row(token);
     const streak = won ? row.streak + 1 : 0;
     const rating = row.rating + (ladder ? 0 : change);
-    this.db
-      .prepare("UPDATE players SET rating = ?, games = games + 1, wins = wins + ?, streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?")
+    this.prepare("UPDATE players SET rating = ?, games = games + 1, wins = wins + ?, streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?")
       .run(rating, won ? 1 : 0, streak, streak, key(token));
     if (!ladder) return { rating, change, streak };
     const standing = this.standing(token, ladder);
     const ranked = standing.rating + change;
-    this.db
-      .prepare("INSERT OR REPLACE INTO ladder (player, time_control, rating, games, wins) VALUES (?, ?, ?, ?, ?)")
+    this.prepare("INSERT OR REPLACE INTO ladder (player, time_control, rating, games, wins) VALUES (?, ?, ?, ?, ?)")
       .run(key(token), ladder, ranked, standing.games + 1, standing.wins + (won ? 1 : 0));
     return { rating: ranked, change, streak };
   }
@@ -197,27 +203,38 @@ export class Store {
     const { dare_day, dare_streak } = this.row(token);
     if (dare_day === day) return null;
     const streak = dare_day === day - 1 ? dare_streak + 1 : 1;
-    this.db.prepare("UPDATE players SET dare_day = ?, dare_streak = ? WHERE id = ?").run(day, streak, key(token));
+    this.prepare("UPDATE players SET dare_day = ?, dare_streak = ? WHERE id = ?").run(day, streak, key(token));
     return streak;
+  }
+
+  /** Runs `work` as one transaction: much cheaper than a transaction for each write. */
+  together<T>(work: () => T): T {
+    this.db.exec("BEGIN");
+    try {
+      const result = work();
+      this.db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   /** Records a badge and returns true if it's this player's first of its kind. */
   award(token: string, item: string): boolean {
-    const row = this.db
-      .prepare("INSERT INTO found (player, item, first_at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET times = times + 1 RETURNING times")
+    const row = this.prepare("INSERT INTO found (player, item, first_at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET times = times + 1 RETURNING times")
       .get(key(token), item, Date.now());
     return row?.times === 1;
   }
 
   /** Only ever called with a game that's over. */
   saveGame({ id, start, moves, timeControl, players, result, view, endedAt }: PastGame) {
-    this.db
-      .prepare("INSERT OR REPLACE INTO games (id, fen, chess960, moves, time_control, players, winner, reason, view, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    this.prepare("INSERT OR REPLACE INTO games (id, fen, chess960, moves, time_control, players, winner, reason, view, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(id, start.fen === STANDARD.fen ? null : start.fen, start.chess960 ? 1 : 0, moves, timeControl, JSON.stringify(players), result.winner, result.reason, view, endedAt);
   }
 
   past(id: string): PastGame | null {
-    const row = this.db.prepare("SELECT * FROM games WHERE id = ?").get(id) as unknown as GameRow | undefined;
+    const row = this.prepare("SELECT * FROM games WHERE id = ?").get(id) as unknown as GameRow | undefined;
     if (!row) return null;
     return {
       id,
@@ -233,8 +250,8 @@ export class Store {
 
   private row(token: string): PlayerRow {
     const id = key(token);
-    this.db.prepare("INSERT INTO players (id, name, bot, rating) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(id, newSeed(), newSeed(), START_RATING);
-    return this.db.prepare("SELECT * FROM players WHERE id = ?").get(id) as unknown as PlayerRow;
+    this.prepare("INSERT INTO players (id, name, bot, rating) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(id, newSeed(), newSeed(), START_RATING);
+    return this.prepare("SELECT * FROM players WHERE id = ?").get(id) as unknown as PlayerRow;
   }
 }
 

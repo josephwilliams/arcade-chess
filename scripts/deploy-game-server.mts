@@ -19,6 +19,12 @@ const STOCKFISH = {
   sha256: "9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f",
 };
 
+/**
+ * Load-tested on Sandbox: 2,000 games at once, a move every 2 seconds each, used 2.8 of 4 vCPUs with 0.5% of
+ * effects late, because searches go quicker while the engines are swamped. 8 vCPUs is the room for more.
+ */
+const VCPUS = 4;
+
 const bundle = join(tmpdir(), "arcade-chess-server.mjs");
 execFileSync("node_modules/.bin/esbuild", [
   "server/index.ts", "--bundle", "--platform=node", "--format=esm", "--target=node24", `--outfile=${bundle}`, "--log-level=warning",
@@ -29,11 +35,18 @@ const sandbox = await Sandbox.getOrCreate({
   name: SANDBOX,
   image: "vercel/sandbox/node:24",
   ports: [PORT],
-  resources: { vcpus: 2 },
+  resources: { vcpus: VCPUS },
   timeout: AWAKE_MS,
   snapshotExpiration: 0,
   keepLastSnapshots: { count: 3 },
 });
+
+// An existing machine keeps its size until its next session.
+if (sandbox.vcpus !== VCPUS) {
+  console.log(`Resizing the game server from ${sandbox.vcpus} to ${VCPUS} vCPUs`);
+  await sandbox.update({ resources: { vcpus: VCPUS } });
+  if (sandbox.status === "running") await sandbox.stop();
+}
 
 async function run(script: string) {
   const result = await sandbox.runCommand({ cmd: "bash", args: ["-euc", script], cwd: HOME });

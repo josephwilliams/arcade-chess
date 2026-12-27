@@ -1,6 +1,6 @@
 import type { Color } from "./protocol";
 import type { Line } from "./chess";
-import { EVAL_CAP, EVAL_MAX_MS, EVAL_NODES, MIN_SWING, PUZZLE_MOVES, PUZZLE_NODES } from "./tuning";
+import { EVAL_CAP, EVAL_MAX_MS, EVAL_NODES, MIN_SWING, PUZZLE_MOVES, PUZZLE_NODES, STILL_LOST } from "./tuning";
 
 /** From White's point of view, in pawns, clamped to ±EVAL_CAP. */
 export interface Eval {
@@ -8,6 +8,8 @@ export interface Eval {
   mate: Color | null;
   /** The scores after the next best moves, when the search looked at more than one. */
   runnersUp?: number[];
+  /** The reply the search expected. Stays on the server, like every eval. */
+  bestMove?: string;
 }
 
 export interface SearchResult {
@@ -63,8 +65,13 @@ export function searchCommands({ start, moves }: Line, { options, go }: Search):
 export const EVAL_SEARCH: Search = { options: ["MultiPV value 1"], go: `go nodes ${EVAL_NODES} movetime ${EVAL_MAX_MS}` };
 /** Also scores the next best replies, to tell a puzzle from a plain blunder. */
 export const PUZZLE_SEARCH: Search = { options: [`MultiPV value ${PUZZLE_MOVES + 1}`], go: `go nodes ${PUZZLE_NODES} movetime ${EVAL_MAX_MS}` };
-/** A swing this big may be a blunder, so it's worth a PUZZLE_SEARCH. */
-export const mayBeBlunder = (now: Eval, previous: Eval | null | undefined) => !!previous && Math.abs(now.score - previous.score) >= MIN_SWING;
+/** The side that just moved may have blundered, so it's worth a PUZZLE_SEARCH: the same test the effects use. */
+export function mayBeBlunder(line: Line, now: Eval, previous: Eval | null | undefined) {
+  if (!previous) return false;
+  const sign = turnOf(line) === "white" ? -1 : 1;
+  const lead = sign * now.score;
+  return lead < STILL_LOST && sign * previous.score - lead >= MIN_SWING;
+}
 /** For an engine that also plays as a bot: undoes the bot's handicap first. */
 export const FULL_STRENGTH = ["UCI_LimitStrength value false", "Skill Level value 20"];
 

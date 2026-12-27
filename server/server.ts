@@ -14,7 +14,8 @@ const HEARTBEAT_MS = 30_000;
 export const IDLE_MS = 10 * 60_000;
 /** Each connection may send this many messages at once, refilling at `perSecond`. Starting a game costs more. */
 const RATE = { burst: 30, perSecond: 5, newGame: 5 };
-const MAX_CONNECTIONS = 2_000;
+/** Two players a game for 2,000 games, with room for the lobby and people watching. */
+const MAX_CONNECTIONS = 6_000;
 
 export interface ServerOptions {
   /** Web origins allowed to connect. Leave out to allow any, as in development. */

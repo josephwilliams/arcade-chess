@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lineFor } from "./chatter";
-import { bannerFor, blunderComboFor, comboWord, endingFor, critterLine, huntLine, quietFor, shoutFor, solvedLine, type Quiet } from "./phrases";
+import { BANNER_NODS, bannerFor, blunderComboFor, comboWord, endingFor, critterLine, huntLine, nodLine, openingNod, quietFor, shoutFor, solvedLine, type Nod, type Quiet } from "./phrases";
 import { PROFANE, setProfane } from "./profanity";
 
 const saved = new Map<string, string>();
@@ -56,4 +56,14 @@ test("nobody is sworn at unless they turn profane mode on", () => {
   assert.ok(PROFANE.combos.every((word) => word.split(" ").every((part) => part.length <= 12)));
   setProfane(false);
   assert.deepEqual(sample().filter((line) => SWEARING.test(line)), []);
+});
+
+test("nods are clean and banners stay short", () => {
+  const nods: Nod[] = ["rook", "queen", "b4", "stafford", "c4", "f6"];
+  const lines = () => nods.flatMap((nod) => Array.from({ length: 20 }, () => nodLine(nod)));
+  assert.ok(lines().every((line) => line && !SWEARING.test(line)));
+  for (const nod of BANNER_NODS) for (const line of Array.from({ length: 20 }, () => nodLine(nod))) assert.ok(line.split(" ").length <= 4 && line.split(" ").every((word) => word.length <= 12), line);
+  assert.equal(openingNod("Italian Game: Evans Gambit Accepted"), "b4");
+  assert.equal(openingNod("Petrov's Defense: Stafford Gambit"), "stafford");
+  assert.equal(openingNod("Sicilian Defense"), null);
 });

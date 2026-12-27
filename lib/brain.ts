@@ -88,7 +88,7 @@ export class BotBrain {
     const pos = positionAfter(line.moves, line.start);
     if (pos.isEnd()) return pos.isCheckmate() ? null : DRAWN;
     const now = await analyse(line);
-    return now && mayBeBlunder(now, await previous) ? ((await analyse(line, PUZZLE_SEARCH)) ?? now) : now;
+    return now && mayBeBlunder(line, now, await previous) ? ((await analyse(line, PUZZLE_SEARCH)) ?? now) : now;
   }
 
   private think(line: Line) {

@@ -27,8 +27,9 @@ export const PUZZLE = 2;
 /** Every move's effect is shown exactly this long after the move. */
 export const FX_DELAY_MS = 200;
 
-// 5k-40k nodes agree about equally well with a 100k search on which effects fire, so favour capacity.
-export const EVAL_NODES = 5_000;
+// Against a 100k search over 120 games, 2k nodes picks nearly the same effects as 5k (65% vs 69% found) at
+// under half the CPU. The puzzle search keeps its depth: it finds FINISH THEM mates the quick search misses.
+export const EVAL_NODES = 2_000;
 export const EVAL_MAX_MS = 150;
 /** After a big swing, the best few replies are searched too, to see whether it's a puzzle. */
 export const PUZZLE_NODES = 15_000;

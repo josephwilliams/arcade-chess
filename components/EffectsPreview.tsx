@@ -107,6 +107,10 @@ export function EffectsPreview() {
           break combo
         </button>
         <button className="button" onClick={() => effects.current?.headline("Smothered mate", side)}>headline</button>
+        <button className="button" onClick={() => effects.current?.opening("Italian Game: Evans Gambit")}>opening</button>
+        {(["rook", "queen", "b4", "stafford", "c4", "f6"] as const).map((nod) => (
+          <button key={nod} className="button" onClick={() => effects.current?.nod(nod, "c4", side)}>nod: {nod}</button>
+        ))}
         {([["hog", ["g5"]], ["pigs", ["c7", "f7"]], ["octopus", ["g5"]]] as const).map(([critter, squares]) => (
           <button key={critter} className="button" onClick={() => board.current?.hide([...squares], effects.current?.critter(critter, [...squares], side) ?? 0)}>{critter}</button>
         ))}

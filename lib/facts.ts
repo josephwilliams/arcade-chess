@@ -38,8 +38,10 @@ Stockfish checks every position, on the server for games between people and in t
 - Crack: a move that makes the mover's position worse by ${MIN_SWING} or more pawns.
 - Puzzle: a crack that only one or two replies punish. The player to move is told to find the kill, and sees SOLVED if they do.
 - Escaped: the reply to a crack lets the blunder go.
-- Sacrifice: a move that gives away at least a rook for a knight's worth of material, or leaves the queen to be taken, without the engine calling it a blunder. It shows when the other side takes it, never before, so it doesn't hint whether to take. A queen sacrifice gets a full banner.
+- Sacrifice: a move that gives away at least a rook for a knight's worth of material, or leaves the queen to be taken, without the engine calling it a blunder. It shows when the other side takes it, never before, so it doesn't hint whether to take. A queen sacrifice gets a full banner, and a rook sacrifice gets THE ROOOOOK.
 - Hogs and octopus: from the board alone, no engine. A rook arriving on the opponent's second rank turns into a pig for a moment and charges off (two rooks there: HOGS OF WAR). A pawn-guarded knight landing on c6 to f6 (c3 to f3 for Black) turns into an octopus that reaches for every square it hits.
+- Nods, from the board alone: the Evans Gambit (B4!!), the Stafford Gambit (OH NO, MY PAWN), a pawn landing on c4 (a small bang) and Black's f-pawn one step (NEVER PLAY F6!).
+- Openings: the name shows big across the board once it's settled, when no named line goes further or the game has left them all.
 - Pulse or explosion: a move that leaves the mover ${MIN_SWING} or ${EXPLOSION_SWING} pawns better off than before the opponent's last move.
 - BRUTALITY: the same by ${BRUTALITY_SWING} pawns, when already winning.
 - FINISH THEM: a forced checkmate exists, from move 20 on. The player facing it sees YOU'RE COOKED.

@@ -4,7 +4,13 @@ export * from "../shared/tuning";
 
 // Effects engine, for games between people
 export const EVAL_HASH_MB = 16;
-export const EVAL_POOL_SIZE = Number(process.env.EVAL_POOL_SIZE) || Math.max(1, availableParallelism() - 2);
+/** Node needs about half a core for 2,000 games at once (load-tested), so Stockfish gets the rest. */
+export const EVAL_POOL_SIZE = Number(process.env.EVAL_POOL_SIZE) || Math.max(1, availableParallelism() - 1);
+/** A search that waited this long for a free engine is a sign of a crunch, so it runs a quicker one. */
+export const BUSY_WAIT_MS = 25;
+/** The quicker searches: they pick slightly fewer of the right effects, at half the cost or less. */
+export const BUSY_NODES = 1_000;
+export const BUSY_PUZZLE_NODES = 5_000;
 /** Searches still queued after this long are dropped instead of building a backlog. */
 export const MAX_QUEUE_MS = 1_000;
 export const CACHE_PLIES = 20;
