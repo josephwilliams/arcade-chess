@@ -8,7 +8,7 @@ const INK = "#0a0a1c";
 export interface Look {
   /** Everything about a robot comes from this number, apart from what it's wearing. It picks a goo's colours. */
   bot: number;
-  /** Which goo a player is. Without one, it's a robot, like every bot and story boss. */
+  /** Which goo a player is. Without one, it's a robot, like every bot. */
   goo?: string | null;
   /** What floats inside a goo. A pawn until they've earned another. */
   piece?: string | null;
@@ -26,6 +26,14 @@ export function streakColor(streak: number): [outer: string, inner: string] | nu
   if (streak < 8) return ["#1f8bff", "#9ff0ff"];
   if (streak < 10) return ["#a33bff", "#ffa6ff"];
   return ["#1fdd4b", "#f2ff66"];
+}
+
+/** A robot's body colour, the same first choices `drawBot` makes from its seed. */
+export function robotBody(seed: number): string {
+  const { int } = seeded(seed);
+  const hue = int(0, 359);
+  int(90, 270);
+  return `hsl(${hue} ${int(60, 95)}% ${int(52, 66)}%)`;
 }
 
 /** Draws one frame of a bot. */

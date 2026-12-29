@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { playVoice } from "@/lib/sound";
 import type { Look } from "@/lib/pixelbot";
-import { CAST, type CastId, type Place, type Say } from "@/shared/story";
+import { CAST, castLook, type CastId, type Place, type Say } from "@/shared/story";
 import { PixelBot } from "./PixelBot";
 import { Scene } from "./Scene";
 
@@ -42,13 +42,13 @@ export function Cutscene({ place, lines, me, onDone }: Props) {
 
   // You stand on the left. Whoever spoke most recently (or is about to) stands on the right.
   const heard = [...lines.slice(0, index + 1).toReversed(), ...lines.slice(index)].find((line) => line.who !== "you");
-  const look = (id: CastId): Look => (id === "you" ? me : CAST[id]);
+  const look = (id: CastId) => castLook(id, me);
   return (
     <section className="cutscene" aria-label="Story">
       <div className="set">
         <Scene place={place} />
         <div className={`actor ${who === "you" ? "talking" : ""}`}>
-          <PixelBot {...me} dance={null} mood={who === "you" && !done ? "dance" : "float"} />
+          <PixelBot {...look("you")} dance={null} mood={who === "you" && !done ? "dance" : "float"} />
         </div>
         {heard && (
           <div className={`actor right ${who !== "you" ? "talking" : ""}`}>

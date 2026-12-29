@@ -8,7 +8,7 @@ import { drawMap, drawSpace, MAP } from "@/lib/map";
 import { playSound, prepareAudio } from "@/lib/sound";
 import { send, subscribe } from "@/lib/socket";
 import type { Profile } from "@/shared/protocol";
-import { ACTS, CAST, followUp, isOpen, MISSIONS, partOf, PARTS, type Mission } from "@/shared/story";
+import { ACTS, CAST, castLook, followUp, isOpen, MISSIONS, partOf, PARTS, type Mission } from "@/shared/story";
 import { GOOS, HATS, DANCES } from "@/shared/wardrobe";
 import { Cutscene } from "./Cutscene";
 import { PixelBot } from "./PixelBot";
@@ -77,7 +77,7 @@ export function StoryScreen() {
     return (
       <main className="story">
         <section className="orders">
-          <PixelBot {...(battle ? CAST[battle.boss] : CAST[mission.brief[0].who])} mood="dance" />
+          <PixelBot {...castLook(battle ? battle.boss : mission.brief[0].who, me)} mood="dance" />
           <h1>{mission.title}</h1>
           <p className="goal">{mission.goal.text}</p>
           <p>
@@ -160,7 +160,7 @@ export function StoryScreen() {
       </div>
       <section className="job">
         <div className="caller">
-          <PixelBot {...(caller === "you" ? me : CAST[caller])} mood={isDone(mission) ? "float" : "dance"} />
+          <PixelBot {...castLook(caller, me)} mood={isDone(mission) ? "float" : "dance"} />
           <div>
             <p>Act {mission.act + 1}. {ACTS[mission.act]}</p>
             <h2>{mission.title}</h2>

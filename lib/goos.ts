@@ -1,5 +1,5 @@
-import { ABOVE, abs, ceil, cos, floor, FRAME, INK, max, min, mix, noise, pack, Pen, round, sin, tone, type Mask, type Point } from "./pen";
-import { DANCE_POSES, streakColor, type Look, type Mood } from "./pixelbot";
+import { ABOVE, abs, ceil, cos, floor, FRAME, INK, max, min, mix, noise, pack, Pen, PI, round, sin, tone, type Mask, type Point } from "./pen";
+import { DANCE_POSES, robotBody, streakColor, type Look, type Mood } from "./pixelbot";
 
 /** Where hats and tears go. */
 interface Head {
@@ -763,10 +763,324 @@ const om: Goo = {
   },
 };
 
-const GOOS: Record<string, Goo> = { goo, splat, leftovers, snow, glitch, storm, drip, ice, acid, gum, lava, drool, honey, magma, slick, spawn, moat, om };
+/* The story's cast. Nobody can wear these: the wardrobe only offers the goos above. */
+
+type Pose = ReturnType<typeof settle>;
+/** An ordinary goo with one thing that gives it away. */
+const townie = (skin: string[], extra: (g: Pen, act: Act, pose: Pose, body: Mask, skin: string[]) => void): Goo => ({
+  skins: [skin],
+  draw(g, act, colors) {
+    const [main, light] = colors;
+    const pose = settle(act);
+    const body = g.shape(tone(main), lump(pose, act.t), { depth: 5, lit: 2 });
+    swallowed(g, body, act.piece, light, main, 49 + sin(act.t * 0.9) * 2, 49 + cos(act.t * 1.3) * 2, sin(act.t * 0.7) * 3);
+    bubbles(g, body, tone(main)[0], act.t);
+    shine(g, body, pose, light);
+    face(g, act, pose.eyes);
+    extra(g, act, pose, body, colors);
+    return headOf(pose);
+  },
+});
+const star = (x: number, y: number, r: number): Point[] =>
+  Array.from({ length: 10 }, (_, i) => [x + sin((i * PI) / 5) * (i % 2 ? r * 0.45 : r), y - cos((i * PI) / 5) * (i % 2 ? r * 0.45 : r)]);
+
+/** Reading glasses on a chain, and rosy cheeks. */
+const auntie = townie(["#c98bff", "#f2e6ff", "#ffd86b"], (g, act, { eyes: y }, body, [, , gold]) => {
+  for (const x of [18, 47]) g.inside(body, "#ff8fc0", (m) => m.rect(x, y + 8, 4, 2));
+  g.shape(tone(gold), (m) => {
+    for (const x of [25.5, 42.5]) {
+      m.oval(x, y + 3, 6, 5.5);
+      m.oval(x, y + 3, 4.5, 4, false);
+    }
+    m.rect(30, y + 2, 8, 1);
+    m.limb([[19, y + 5], [16, y + 14], [20, y + 22]], 0.5);
+  }, { depth: 1 });
+});
+/** Shades, at midnight. */
+const dj = townie(["#3fd6ff", "#e0fbff"], (g, act, { eyes: y }) => {
+  g.shape(["#4a3f80", "#1c1430", "#1c1430"], (m) => {
+    m.rect(17, y - 1, 15, 9);
+    m.rect(36, y - 1, 15, 9);
+    m.rect(31, y + 1, 6, 2);
+  }, { depth: 1 });
+  for (const x of [19, 38]) {
+    g.dot("#ff5fa2", x, y + 1, 4, 1);
+    g.dot("#ffffff", x, y, 2, 1);
+  }
+});
+/** A badge and a moustache. */
+const cop = townie(["#4a6cff", "#e2e8ff", "#ffd400"], (g, act, { eyes: y, s }, body, [, , gold]) => {
+  g.shape(tone(gold), (m) => m.poly(star(21, 51 + s, 5.5)), { depth: 1 });
+  g.shape(tone("#4a2c10"), (m) => m.limb([[24, y + 12], [29, y + 8], [33.5, y + 10], [38, y + 8], [43, y + 12]], 2.2, 1.6), { depth: 1 });
+});
+/** A clipboard, with your name on it. */
+const kevin = townie(["#a8e05a", "#f2ffe0"], (g, { t }, { s }, body, [main]) => {
+  const up = s + sin(t * 2) * 1.5;
+  g.shape(tone(main), (m) => m.limb([[56, 52], [62, 48 + up], [63, 44 + up]], 3, 2.4), { depth: 2 });
+  const board = g.shape(tone("#a5662f"), (m) => m.poly([[56, 30 + up], [71, 31 + up], [70, 50 + up], [55, 49 + up]]), { depth: 2 });
+  g.inside(board, "#f4f1ff", (m) => m.poly([[58, 33 + up], [69, 34 + up], [68, 47 + up], [57, 46 + up]]));
+  for (const y of [37, 40, 43]) g.inside(board, "#8087c8", (m) => m.rect(59, y + up, 8, 1));
+  g.shape(tone("#c3cad9"), (m) => m.rect(60, 28 + up, 7, 3), { depth: 1 });
+});
+/** A bandana and a toothpick. */
+const rex = townie(["#ff8a3d", "#ffe9d0", "#e3173a"], (g, act, { eyes: y }, body, [, , red]) => {
+  g.dot("#e8c48a", 42, y + 9, 6, 1);
+  const cloth = g.shape(tone(red), (m) => m.poly([[17, y + 15], [56, y + 15], [36.5, y + 27]]), { depth: 2 });
+  for (const [x, at] of [[24, 17], [32, 19], [40, 17], [48, 17], [36, 23]]) g.inside(cloth, "#ffffff", (m) => m.rect(x, y + at, 1, 1));
+});
+/** Bow tie, and a card up the sleeve. */
+const dealer = townie(["#e3173a", "#ffe0e6"], (g, { t }, { eyes: y }) => {
+  g.shape(tone("#2c2c52"), (m) => {
+    m.poly([[28, y + 12], [36.5, y + 16], [28, y + 20]]);
+    m.poly([[45, y + 12], [36.5, y + 16], [45, y + 20]]);
+    m.oval(36.5, y + 16, 2.5, 2.5);
+  }, { depth: 1 });
+  const flip = abs(cos(t * 1.6));
+  const card = g.shape(["#ffffff", "#f4f1ff", "#c3c6e6"], (m) => m.rect(58 - 4 * flip, 44, max(1, 9 * flip), 12), { depth: 1 });
+  if (flip > 0.4) g.inside(card, "#e3173a", (m) => m.poly([[58, 47], [60, 50], [58, 53], [56, 50]]));
+});
+
+/** A goo living in a can, wearing the lid. */
+const tincan: Goo = {
+  skins: [["#57e0c8", "#c3cad9", "#e3173a", "#ffd400"], ["#5cff8d", "#7f88a3", "#2a0a2c", "#5cff8d"]],
+  draw(g, act, [main, metal, label, print]) {
+    const { t, k } = act;
+    const s = sin(t * 3) * (1 + k * 3);
+    const top = 17 + s * 1.4;
+    for (const d of [-1, 1]) g.shape(tone(main), (m) => m.limb([[36.5 + d * 18, 47], [36.5 + d * 25, 43 - sin(t * 2 + d) * 3], [36.5 + d * 27, 35 + sin(t * 2 + d) * 4]], 3.2, 2.2), { depth: 2 });
+    const body = g.shape(tone(main), (m) => {
+      m.oval(36.5, top + 15, 18 - s * 0.4, 16 + s * 0.4);
+      m.rect(19, top + 15, 36, 26);
+    }, { depth: 4, lit: 2 });
+    g.inside(body, tone(main)[0], (m) => {
+      m.rect(26, top + 4, 6, 2);
+      m.rect(23, top + 7, 2, 4);
+    });
+    face(g, act, top + 7);
+    const [shiny, , dull] = tone(metal);
+    const can = g.shape(tone(metal), (m) => {
+      m.rect(15, 41, 44, 21);
+      m.oval(37, 61, 22, 3);
+    }, { depth: 5, lit: 2 });
+    g.inside(can, label, (m) => m.rect(15, 46, 44, 11));
+    g.inside(can, print, (m) => {
+      m.rect(15, 48, 44, 1);
+      m.rect(15, 54, 44, 1);
+      m.poly(star(37, 51, 3));
+    });
+    for (const y of [43, 59]) g.inside(can, dull, (m) => m.rect(15, y, 44, 1));
+    g.inside(can, shiny, (m) => m.rect(20, 41, 3, 21));
+    g.inside(can, "#ffffff", (m) => m.rect(21, 42, 1, 3));
+    // The front of the rim, in front of the goo
+    g.shape(tone(metal), (m) => {
+      m.oval(37, 41, 23, 3.5);
+      m.rect(14, 41, 47, 10, false);
+    }, { depth: 1 });
+    const life = (t * 0.25) % 1;
+    g.shape(tone(main), (m) => run(m, 24, 41, 10, 2, 0.3 + 0.7 * ease(life / 0.8) * (1 - ease((life - 0.8) / 0.2))), { depth: 1 });
+    if (!act.hatted) {
+      const tilt = -0.22 + sin(t * 1.5) * 0.06;
+      const lid = Array.from({ length: 24 }, (_, i): Point => {
+        const a = (i / 24) * 2 * PI;
+        const [x, y] = [cos(a) * 15, sin(a) * 3.5];
+        return [41 + x * cos(tilt) - y * sin(tilt), top - 1 + x * sin(tilt) + y * cos(tilt)];
+      });
+      g.shape(tone(metal), (m) => m.poly(lid), { depth: 1 });
+      g.shape(tone(metal), (m) => {
+        m.oval(48, top - 6, 3, 2.5);
+        m.oval(48, top - 6, 1.5, 1, false);
+      }, { depth: 1, lit: 0 });
+    }
+    return { x: 36.5, y: top - 1, w: 12, ears: 18, eyes: [25, 42, top + 13] };
+  },
+};
+
+/** A snack machine something has climbed inside. */
+const vending: Goo = {
+  skins: [["#ff4d6d", "#5cff8d", "#ffd400"], ["#ffc81f", "#5cff8d", "#ff4d6d"]],
+  draw(g, act, [main, ooze, accent]) {
+    const { t, k } = act;
+    const top = 4;
+    g.shape(tone(main), (m) => {
+      m.rect(8, top, 56, 59);
+      m.rect(10, top + 59, 6, 3);
+      m.rect(56, top + 59, 6, 3);
+    }, { depth: 5, lit: 2 });
+    // Its face is the sign on top
+    const screen = g.shape(["#3a2f6a", "#140f2a", "#140f2a"], (m) => m.rect(13, top + 4, 46, 14), { depth: 1 });
+    const closed = act.shut || blinking(t);
+    for (const x of [25, 44]) g.inside(screen, ooze, (m) => (closed ? m.rect(x - 1, top + 11, 5, 1) : m.rect(x, top + 6, 3, 6)));
+    if (!closed) for (const x of [25, 44]) g.inside(screen, "#eafff0", (m) => m.rect(x, top + 6, 1, 1));
+    g.inside(screen, ooze, (m) => (k > 0.05 ? m.rect(33, top + 13, 7, 1 + round(k * 3)) : m.rect(31, top + 14, 11, 1)));
+    // Snacks behind the glass
+    const glass = g.shape(["#3d3478", "#241c4a", "#1a1438"], (m) => m.rect(12, top + 21, 34, 32), { depth: 1 });
+    const snacks = ["#ffd400", "#ff5fa2", "#4fd8ff", "#ff9a3d", "#5dff9a", "#9a6bff", "#f4f1ff"];
+    for (let row = 0; row < 4; row++) {
+      const y = top + 22 + row * 8;
+      for (let col = 0; col < 4; col++) {
+        const x = 14 + col * 8;
+        const color = snacks[(row * 5 + col * 3) % snacks.length];
+        if (row === 2 && col === 1) g.shape(tone("#f4f1ff"), (m) => m.poly(PIECES.pawn(x + 3, y + 3, 0).map(([px, py]): Point => [px, py * 0.7 + (y + 3) * 0.3])), { depth: 1 });
+        else g.shape(tone(color), (m) => m.rect(x, y + 1, 6, 5), { depth: 1 });
+      }
+      g.inside(glass, "#8087c8", (m) => m.rect(12, y + 7, 34, 1));
+    }
+    g.inside(glass, "#4a4290", (m) => m.poly([[13, top + 34], [13, top + 30], [22, top + 22], [26, top + 22]]));
+    g.inside(glass, "#6a62b0", (m) => m.rect(13, top + 22, 1, 6));
+    // Buttons and the coin slot
+    g.shape(tone("#c3cad9"), (m) => m.rect(49, top + 21, 11, 32), { depth: 1 });
+    for (let i = 0; i < 6; i++) g.dot((floor(t * 4) + i) % 6 ? "#5a6080" : accent, 51 + (i % 2) * 4, top + 31 + (i >> 1) * 4, 3, 2);
+    g.dot("#140f2a", 53, top + 24, 3, 4);
+    g.dot(accent, 51, top + 46, 7, 2);
+    // Something is coming out of the tray
+    g.shape(["#3a2f6a", "#140f2a", "#140f2a"], (m) => m.rect(13, top + 55, 33, 5), { depth: 1, lit: 0 });
+    const lives = [0, 0.55].map((offset) => (t * 0.2 + offset) % 1);
+    g.shape(tone(ooze), (m) => {
+      m.oval(26, 64.5, 16 + sin(t), 2);
+      m.oval(27, top + 57, 9, 2.5);
+      for (const [i, x] of [21, 33].entries()) run(m, x, top + 57, 3 + i * 2, 2.2, 0.3 + 0.7 * ease(lives[i] / 0.8) * (1 - ease((lives[i] - 0.8) / 0.2)));
+    }, { depth: 2, lit: 2 });
+    // Worked up, it rattles
+    if (k > 0.05) g.shear((y) => (y < 60 ? round(sin(t * 20 + y * 0.1) * k * 2) : 0));
+    return { x: 36, y: top, w: 22, ears: 28, eyes: [26, 45, top + 12] };
+  },
+};
+
+/** From the ship: a dome on six arms, like the octopus's cousin. */
+const alien = (skins: string[][], band = false): Goo => ({
+  skins,
+  draw(g, act, [main, light, spot]) {
+    const { t, k } = act;
+    const s = sin(t * 2.4) * (1 + k * 2);
+    const cy = 27 + s;
+    for (const i of [-3, 3, -2, 2, -1, 1]) {
+      const d = i > 0 ? 1 : -1;
+      const reach = 6 + abs(i) * 8;
+      const wave = (at: number) => sin(t * (1.8 + abs(i) * 0.25) + i * 1.7 - at) * (1 + at * 1.4);
+      g.shape(tone(main), (m) => m.limb([
+        [36.5 + i * 3, cy + 12],
+        [36.5 + d * reach * 0.45, 57 + wave(0) * 0.4],
+        [36.5 + d * reach * 0.85, 62],
+        [36.5 + d * (reach + 3) + wave(1), 57 - abs(i) + wave(2) * 0.6],
+        [36.5 + d * (reach + 1) + wave(2), 52 - abs(i) * 1.5 + wave(2)],
+      ], 5.2, 1.5), { depth: 2 });
+    }
+    const dome = g.shape(tone(main), (m) => {
+      m.oval(36.5, cy, 18 - s * 0.4, 18 + s * 0.4);
+      m.oval(36.5, cy + 13, 14, 6);
+    }, { depth: 5, lit: 2 });
+    for (const [x, y, r] of [[23, -6, 2.2], [49, -2, 3], [45, -11, 1.6], [27, 9, 1.6]]) g.inside(dome, spot, (m) => m.oval(x, cy + y, r, r));
+    g.inside(dome, light, (m) => {
+      m.rect(27, cy - 14, 6, 2);
+      m.rect(23, cy - 11, 2, 5);
+    });
+    if (band) {
+      g.inside(dome, "#1fa08c", (m) => m.rect(18, cy - 5, 38, 4));
+      g.inside(dome, "#4fd0b8", (m) => m.rect(18, cy - 5, 38, 1));
+      g.shape(tone("#1fa08c"), (m) => m.limb([[55, cy - 3], [60, cy - 1 + sin(t * 4)], [64, cy + 2 + sin(t * 4 + 1)]], 1.4), { depth: 1 });
+    }
+    face(g, act, cy + 2, { xs: [28, 42] });
+    if (!act.hatted) for (const d of [-1, 1]) {
+      const tip: Point = [36.5 + d * 10 + sin(t * 2 + d) * 2, cy - 27];
+      g.shape(tone(spot), (m) => m.limb([[36.5 + d * 5, cy - 15], [36.5 + d * 8, cy - 21], tip], 1), { depth: 1 });
+      g.shape(tone(light), (m) => m.oval(tip[0], tip[1], 2.5, 2.5), { depth: 1 });
+    }
+    return { x: 36.5, y: cy - 17, w: 11, ears: 17, eyes: [28, 42, cy + 8] };
+  },
+});
+const zorp = alien([["#5cff8d", "#d9ffe6", "#27b85a"]]);
+const trooper = alien([["#39c7d9", "#d8fbff", "#17696e"]], true);
+const zug = alien([["#a34dff", "#ecdcff", "#6a1fb0"]]);
+
+/** All of them at once, watching. */
+const hive: Goo = {
+  skins: [["#9a6bff", "#e4d8ff", "#4a2a9a"]],
+  draw(g, act, [main, light, deep]) {
+    const { t, k } = act;
+    const s = sin(t * 2) * (1 + k * 2);
+    const body = g.shape(tone(main), (m) => {
+      m.goop([[36, 40 + s, 20], [19, 50, 14], [54, 50, 14], [27, 27 + s, 12], [47, 29 + s, 12], [37, 17 + s, 10]]);
+      m.oval(36, 61, 33, 4);
+    }, { depth: 5, lit: 2 });
+    g.inside(body, deep, (m) => {
+      m.limb([[10, 60], [18, 50], [27, 47], [33, 40]], 0.6);
+      m.limb([[64, 59], [56, 49], [47, 46]], 0.6);
+    });
+    g.inside(body, light, (m) => {
+      m.rect(31, 11 + s, 5, 2);
+      m.rect(28, 14 + s, 2, 3);
+    });
+    const eyes = [[37, 20, 1.1], [26, 31, 1], [47, 33, 1], [17, 47, 0.8], [56, 46, 0.8], [36, 43, 1.4], [26, 55, 0.7], [46, 56, 0.7]];
+    for (const [i, [x, y, size]] of eyes.entries()) {
+      const at = y + (y < 40 ? s : 0);
+      const shut = act.shut || (t * 0.8 + i * 0.37) % 2.6 < 0.12;
+      const look = round(sin(t * 0.7 + i) * size);
+      g.shape(["#ffffff", "#f4f1ff", "#c9c3e6"], (m) => m.oval(x, at, 4.5 * size, (shut ? 1 : 4) * size), { depth: 1 });
+      if (!shut) g.dot(INK, x - 1 + look, at - 2 * size, 2 + round(size), round(5 * size));
+    }
+    return { x: 37, y: 7 + s, w: 10, ears: 20, eyes: [26, 47, 37] };
+  },
+};
+
+/** Gerald. Neigh. */
+const gerald: Goo = {
+  skins: [["#a8713a", "#4a2c10", "#e0b486"]],
+  draw(g, act, [coat, mane, muzzle]) {
+    const { t, k } = act;
+    const s = sin(t * 2.6) * (1 + k * 2);
+    g.shape(tone(coat), (m) => m.oval(36.5, 59, 27 + s * 0.5, 6), { depth: 3 });
+    for (const d of [-1, 1]) g.shape(tone(coat), (m) => m.poly([[36.5 + d * 6, 12 + s], [36.5 + d * 15, -1 + s + sin(t * 3 + d) * 1.5], [36.5 + d * 15, 13 + s]]), { depth: 2 });
+    const head = g.shape(tone(coat), (m) => m.rows([[5 + s, 30, 43], [12 + s, 21, 52], [26 + s, 20, 53], [40 + s, 25, 48], [50 + s, 24, 49], [58, 20, 53]]), { depth: 5, lit: 2 });
+    g.inside(head, tone(coat)[0], (m) => m.rect(24, 14 + s, 2, 8));
+    g.shape(tone(muzzle), (m) => m.oval(36.5, 47 + s, 13, 8.5), { depth: 3 });
+    for (const x of [30, 41]) g.dot(INK, x, 47 + s, 2, 3);
+    g.dot(INK, 33, 53 + s, 7, 1);
+    g.shape(tone(mane), (m) => {
+      m.limb([[36.5, 3 + s], [33, 10 + s], [36, 17 + s]], 4, 1.5);
+      m.limb([[41, 4 + s], [43, 10 + s]], 2.5, 1);
+    }, { depth: 2 });
+    face(g, act, 22 + s, { xs: [25, 46], mouth: false });
+    return { x: 36.5, y: 4 + s, w: 10, ears: 16, eyes: [25, 46, 28 + s] };
+  },
+};
+
+const GOOS: Record<string, Goo> = { goo, splat, leftovers, snow, glitch, storm, drip, ice, acid, gum, lava, drool, honey, magma, slick, spawn, moat, om,
+  auntie, dj, cop, kevin, rex, dealer, tincan, vending, zorp, trooper, zug, hive, gerald };
 
 /** The wardrobe, cut to fit any head. */
 const HATS: Record<string, (g: Pen, head: Head, t: number) => void> = {
+  /** Auntie Fork's, with a fork in it. */
+  bun(g, { x, y, w }) {
+    g.shape(tone("#c3cad9"), (m) => m.limb([[x + 2, y - 4], [x + 11, y - 17]], 1), { depth: 1 });
+    g.shape(tone("#c3cad9"), (m) => {
+      for (const i of [-2, 0, 2]) m.rect(x + 10 + i, y - 23 + i * 0.6, 1, 6);
+      m.rect(x + 7, y - 18, 7, 2);
+    }, { depth: 1 });
+    g.shape(tone("#e8e2f4"), (m) => {
+      m.oval(x, y - 4, 8, 7);
+      m.oval(x, y + 2, w + 1, 4);
+    }, { depth: 2 });
+    g.dot("#c98bff", x - 7, y - 3, 14, 2);
+  },
+  /** Kevin's. Says HOA on it. */
+  cap(g, { x, y, w }) {
+    const crown = g.shape(tone("#3fa34d"), (m) => {
+      m.oval(x, y + 1, w + 2, 8);
+      m.rect(x - w - 4, y + 2, w * 2 + 9, 9, false);
+    });
+    g.inside(crown, "#f4f1ff", (m) => m.rect(x - 4, y - 3, 8, 2));
+    g.shape(tone("#3fa34d"), (m) => m.rect(x + 3, y - 1, w + 9, 3), { depth: 1 });
+    g.dot("#f4f1ff", x - 1, y - 7, 3, 1);
+  },
+  /** For a tin can with company. */
+  eyestalks(g, { x, y }, t) {
+    for (const d of [-1, 1]) {
+      const tip: Point = [x + d * 9 + sin(t * 2.5 + d) * 2, y - 13];
+      g.shape(tone("#5cff8d"), (m) => m.limb([[x + d * 4, y + 3], [x + d * 6, y - 5], tip], 1.4), { depth: 1 });
+      g.shape(["#ffffff", "#f4f1ff", "#c9c3e6"], (m) => m.oval(tip[0], tip[1], 4, 4), { depth: 1 });
+      g.dot(INK, tip[0] - 1 + d, tip[1] - 2, 2, 4);
+    }
+  },
   party(g, { x, y }, t) {
     const cone = g.shape(tone("#ff5fa2"), (m) => m.poly([[x - 8, y + 2], [x + 9, y + 2], [x + 1, y - 17]]));
     for (const i of [0, 7, 14]) g.inside(cone, "#ffd400", (m) => m.poly([[x - 12, y - 1 - i], [x + 12, y - 5 - i], [x + 12, y - 3 - i], [x - 12, y + 1 - i]]));
@@ -941,6 +1255,12 @@ const HATS: Record<string, (g: Pen, head: Head, t: number) => void> = {
     if (wide > 4) g.inside(coin, "#a86a00", (m) => m.rect(x - wide * 0.15, y - 14, max(1, wide * 0.3), 9));
   },
 };
+
+/** What a player's goo is mostly made of, so what it splatters. Robots have no goo, so their body colour. */
+export function gooColor({ bot, goo: id }: Pick<Look, "bot" | "goo">): string {
+  const kind = id ? GOOS[id] : undefined;
+  return kind ? kind.skins[bot % kind.skins.length][0] : robotBody(bot);
+}
 
 /** Draws one frame: all of it at `FRAME` pixels square, or a close-up of the head for anything smaller. */
 export function drawGoo(ctx: CanvasRenderingContext2D, look: Look, tick: number, mood: Mood, size: number) {

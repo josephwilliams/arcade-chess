@@ -9,6 +9,8 @@ import { Board, type BoardHandle } from "./Board";
 import { Effects, type EffectsHandle } from "./Effects";
 import { GooUnlocked } from "./GooUnlocked";
 import { PixelBot } from "./PixelBot";
+import { Splatter } from "./Splatter";
+import { gooColor } from "@/lib/goos";
 
 const EFFECTS: [EffectName, number][] = [
   ["crack", 1],
@@ -26,6 +28,36 @@ const EFFECTS: [EffectName, number][] = [
 ];
 const LINE = "e2e4 e7e5 g1f3 d8g5 f3g5".split(" ");
 const ignore = () => {};
+/** Every dance move, each on the piece that opens with it in a game. */
+const HOVERS: [label: string, piece: string, dance: string | null, swagger: number][] = [
+  ["Wiggle", "wP", null, 1],
+  ["Has eaten 3", "wP", null, 1.3],
+  ["Flip", "wN", "flip", 1],
+  ["Two-step", "wR", "twostep", 1],
+  ["Bounce", "wP", "bounce", 1],
+  ["Spin", "wQ", "spin", 1],
+  ["Shimmy", "wB", "shimmy", 1],
+  ["Bow", "wK", "bow", 1],
+];
+
+/** A piece wiggling as if pointed at, breaking into its dance move every few seconds as it does in a game. */
+function HoverPiece({ piece, dance, swagger }: { piece: string; dance: string | null; swagger: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = box.current!;
+    element.style.setProperty("--swagger", String(swagger));
+    if (!dance) return;
+    element.dataset.dance = dance;
+    const stop = () => element.classList.remove("showoff");
+    element.addEventListener("animationend", stop);
+    const timer = setInterval(() => element.classList.add("showoff"), 2400);
+    return () => {
+      clearInterval(timer);
+      element.removeEventListener("animationend", stop);
+    };
+  }, [dance, swagger]);
+  return <div ref={box} className="splat-piece dance-demo" style={{ backgroundImage: `url("/piece/${piece}.svg")` }} />;
+}
 
 export function EffectsPreview() {
   const board = useRef<BoardHandle>(null);
@@ -140,6 +172,28 @@ export function EffectsPreview() {
         {HATS.map(({ id }) => <PixelBot key={`goo-${id}`} goo="goo" hat={id} bot={24} />)}
         {DANCES.map(({ id }) => <PixelBot key={id} bot={24} dance={id} mood="dance" />)}
         {[2, 4, 6, 8, 10].map((streak) => <PixelBot key={streak} bot={24} streak={streak} />)}
+      </div>
+      <div className="parade">
+        {HOVERS.map(([label, piece, dance, swagger]) => (
+          <figure key={label} className="splat-demo">
+            <HoverPiece piece={piece} dance={dance} swagger={swagger} />
+            <figcaption>{label}</figcaption>
+          </figure>
+        ))}
+      </div>
+      <div className="parade">
+        {([["Just ate", 0.4], ["Wearing off", 0.15], ["Ate three", 1.2], ["Ate five", 2]] as const).map(([label, mess]) => (
+          <figure key={label} className="splat-demo">
+            <div className="splat-piece"><Splatter color={gooColor({ bot: 24, goo: "goo" })} mess={mess} seed={7} piece="wN" /></div>
+            <figcaption>{label}</figcaption>
+          </figure>
+        ))}
+        {GOOS.slice(0, 6).map(({ id, name }, i) => (
+          <figure key={id} className="splat-demo">
+            <div className="splat-piece"><Splatter color={gooColor({ bot: bots + i, goo: id })} mess={0.8} seed={i + 1} piece="wN" /></div>
+            <figcaption>{name}</figcaption>
+          </figure>
+        ))}
       </div>
     </main>
   );

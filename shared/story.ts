@@ -1,26 +1,26 @@
 import type { Puzzle } from "./stasis";
 import type { Color, PlayerInfo, TimeControlId } from "./protocol";
 
-/** Everyone in the story. `voice` is the pitch of their chatter. */
+/** Everyone in the story. `goo` is what they're drawn as; you and Other You are the player's own. `voice` is the pitch of their chatter. */
 export const CAST = {
-  you: { name: "You", bot: 0, hat: null, voice: 60 },
-  tin: { name: "Tin Can", bot: 11, hat: null, voice: 67 },
-  fork: { name: "Auntie Fork", bot: 3141, hat: "bun", voice: 55 },
-  dj: { name: "DJ En Passant", bot: 909, hat: "headphones", voice: 58 },
-  snacko: { name: "Snacko 3000", bot: 5150, hat: "siren", voice: 48 },
-  kevin: { name: "Kevin from the HOA", bot: 8080, hat: "cap", voice: 64 },
-  skewer: { name: "Sgt. Skewer", bot: 1999, hat: "siren", voice: 46 },
-  zorp: { name: "Zorp", bot: 271, hat: "eyestalks", voice: 74 },
-  trooper: { name: "Zug Trooper", bot: 255, hat: "eyestalks", voice: 72 },
-  rex: { name: "Repo Rex", bot: 4004, hat: "cowboy", voice: 50 },
-  hacked: { name: "Tin Can?", bot: 11, hat: "eyestalks", voice: 43 },
-  hive: { name: "The Hivemind", bot: 278, hat: "eyestalks", voice: 40 },
-  zug: { name: "Queen Zug", bot: 132, hat: "zugcrown", voice: 52 },
-  dealer: { name: "Dealer Flip", bot: 2121, hat: "dealer", voice: 57 },
-  gerald: { name: "Gerald", bot: 1066, hat: "horse", voice: 45 },
-  mirror: { name: "Other You", bot: 13, hat: "party", voice: 59 },
-  jackpot: { name: "Snacko 3,000,000", bot: 5150, hat: "jackpot", voice: 41 },
-} satisfies Record<string, { name: string; bot: number; hat: string | null; voice: number }>;
+  you: { name: "You", bot: 0, goo: null, hat: null, voice: 60 },
+  tin: { name: "Tin Can", bot: 0, goo: "tincan", hat: null, voice: 67 },
+  fork: { name: "Auntie Fork", bot: 3141, goo: "auntie", hat: "bun", voice: 55 },
+  dj: { name: "DJ En Passant", bot: 909, goo: "dj", hat: "headphones", voice: 58 },
+  snacko: { name: "Snacko 3000", bot: 0, goo: "vending", hat: "siren", voice: 48 },
+  kevin: { name: "Kevin from the HOA", bot: 8080, goo: "kevin", hat: "cap", voice: 64 },
+  skewer: { name: "Sgt. Skewer", bot: 1999, goo: "cop", hat: "siren", voice: 46 },
+  zorp: { name: "Zorp", bot: 271, goo: "zorp", hat: null, voice: 74 },
+  trooper: { name: "Zug Trooper", bot: 255, goo: "trooper", hat: null, voice: 72 },
+  rex: { name: "Repo Rex", bot: 4004, goo: "rex", hat: "cowboy", voice: 50 },
+  hacked: { name: "Tin Can?", bot: 1, goo: "tincan", hat: "eyestalks", voice: 43 },
+  hive: { name: "The Hivemind", bot: 278, goo: "hive", hat: null, voice: 40 },
+  zug: { name: "Queen Zug", bot: 132, goo: "zug", hat: "zugcrown", voice: 52 },
+  dealer: { name: "Dealer Flip", bot: 2121, goo: "dealer", hat: "dealer", voice: 57 },
+  gerald: { name: "Gerald", bot: 1066, goo: "gerald", hat: null, voice: 45 },
+  mirror: { name: "Other You", bot: 0, goo: null, hat: "party", voice: 59 },
+  jackpot: { name: "Snacko 3,000,000", bot: 1, goo: "vending", hat: "jackpot", voice: 41 },
+} satisfies Record<string, { name: string; bot: number; goo: string | null; hat: string | null; voice: number }>;
 export type CastId = keyof typeof CAST;
 
 export type Place = "arcade" | "shop" | "tower" | "street" | "farm" | "highway" | "lab" | "base" | "dock" | "ship" | "throne" | "casino" | "jail" | "vault";
@@ -557,7 +557,17 @@ export const followUp = (mission: Mission, found: Record<string, number>): Missi
   const next = MISSIONS[MISSIONS.indexOf(mission) + 1];
   return next && !mission.finale && !found[`story:${next.id}`] ? next : undefined;
 };
-export const castInfo = (id: CastId, rating = 0): PlayerInfo => {
-  const { name, bot, hat } = CAST[id];
-  return { name, bot, goo: null, hat, rating, dance: null, streak: 0 };
-};
+/** What a player looks like, as far as the story needs. */
+interface Looks {
+  bot: number;
+  goo?: string | null;
+  piece?: string | null;
+  hat?: string | null;
+}
+/** How someone in the story looks. You are your own goo, and Other You is a copy of it in a party hat. */
+export function castLook(id: CastId, you?: Looks): Pick<PlayerInfo, "bot" | "goo" | "piece" | "hat"> {
+  const { bot, goo, hat } = CAST[id];
+  if (id === "you" || id === "mirror") return { bot: you?.bot ?? bot, goo: you?.goo ?? "goo", piece: you?.piece ?? undefined, hat: id === "you" ? (you?.hat ?? null) : hat };
+  return { bot, goo, hat };
+}
+export const castInfo = (id: CastId, rating = 0, you?: Looks): PlayerInfo => ({ name: CAST[id].name, rating, dance: null, streak: 0, ...castLook(id, you) });

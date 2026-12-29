@@ -9,9 +9,10 @@ export function Scene({ place }: { place: Place }) {
   useEffect(() => {
     const ctx = canvas.current!.getContext("2d")!;
     let tick = 0;
-    const draw = () => drawScene(ctx, place, tick++);
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const draw = () => drawScene(ctx, place, tick++, !calm);
     draw();
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (calm) return;
     const timer = setInterval(draw, 90);
     return () => clearInterval(timer);
   }, [place]);

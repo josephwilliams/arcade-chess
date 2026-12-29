@@ -229,7 +229,8 @@ export class Game {
 
   player(color: Color): PlayerInfo | null {
     const { mission, bot, store } = this.options;
-    if (this.bot === color) return mission?.battle ? castInfo(mission.battle.boss, mission.battle.rating) : BOT_PLAYERS[bot!.level];
+    // Other You is drawn as whoever it's playing.
+    if (this.bot === color) return mission?.battle ? castInfo(mission.battle.boss, mission.battle.rating, this.player(color === "white" ? "black" : "white") ?? undefined) : BOT_PLAYERS[bot!.level];
     const token = this.seats[color];
     if (!token || !store) return null;
     const ladder = this.ladder();

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { drawGoo } from "@/lib/goos";
 import { BOT_SIZE, drawBot, type Look, type Mood } from "@/lib/pixelbot";
 
-/** A player's goo, or a robot for bots and story characters. */
+/** A goo, for players and the story's cast, or a robot for bots. */
 export function PixelBot({ bot, goo, piece, hat, dance, streak, mood = "float", still = false }: Look & { mood?: Mood; still?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {

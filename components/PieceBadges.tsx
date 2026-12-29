@@ -16,6 +16,13 @@ function medals({ kills, checks, promoted }: Deeds): { image: string; count?: nu
   return all.slice(0, 3);
 }
 
+/** How long a piece is pointed at before it shows off, and how often after that. */
+const SHOW_OFF_AFTER_MS = 1200;
+const SHOW_OFF_EVERY_MS = 3200;
+/** The dance moves, each in the stylesheet, and the one each kind of piece starts with. */
+const DANCES = ["flip", "twostep", "bounce", "spin", "shimmy", "bow"];
+const FIRST_DANCE: Record<string, string> = { pawn: "bounce", knight: "flip", bishop: "shimmy", rook: "twostep", queen: "spin", king: "bow" };
+
 /** How much of a square one medal takes up, matching the stylesheet. */
 const MEDAL = 0.32;
 
@@ -54,7 +61,7 @@ export function PieceBadges({ line, orientation, history }: { line: Line; orient
     };
   }, [orientation, earned]);
 
-  // Whatever you point at wiggles. chessground places pieces with a transform, so turn each about its own middle.
+  // Whatever you point at dances. chessground places pieces with a transform, so turn each about its own middle.
   useEffect(() => {
     if (!pointed) return;
     const pieces = layer.current!.parentElement!.querySelectorAll<HTMLElement & { cgKey?: string }>("cg-board piece");
@@ -62,12 +69,33 @@ export function PieceBadges({ line, orientation, history }: { line: Line; orient
     if (!piece) return;
     const { m41, m42 } = new DOMMatrix(getComputedStyle(piece).transform);
     piece.style.transformOrigin = `${m41 + piece.offsetWidth / 2}px ${m42 + piece.offsetHeight / 2}px`;
+    // Every piece it has taken makes its wiggle a little bigger.
+    piece.style.setProperty("--swagger", String(1 + 0.1 * Math.min(alive.get(pointed)?.kills.length ?? 0, 3)));
     piece.classList.add("pointed");
-    return () => {
-      piece.classList.remove("pointed");
-      piece.style.transformOrigin = "";
+    // Point at it for a while and it dances, a different move each time. Knights lead with the flip.
+    const role = alive.get(pointed)?.role;
+    let next = role === "knight" ? 0 : DANCES.indexOf(FIRST_DANCE[role ?? "pawn"]);
+    const showOff = () => {
+      piece.dataset.dance = DANCES[next++ % DANCES.length];
+      piece.classList.add("showoff");
     };
-  }, [pointed, line]);
+    const done = () => piece.classList.remove("showoff");
+    piece.addEventListener("animationend", done);
+    let again: ReturnType<typeof setInterval> | undefined;
+    const first = setTimeout(() => {
+      showOff();
+      again = setInterval(showOff, SHOW_OFF_EVERY_MS);
+    }, SHOW_OFF_AFTER_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(again);
+      piece.removeEventListener("animationend", done);
+      piece.classList.remove("pointed", "showoff");
+      delete piece.dataset.dance;
+      piece.style.transformOrigin = "";
+      piece.style.removeProperty("--swagger");
+    };
+  }, [pointed, line, alive]);
 
   const place = (square: string) => {
     const file = square.charCodeAt(0) - 97;

@@ -73,7 +73,7 @@ export interface PlayerInfo {
   /** Seed for their colours. */
   bot: number;
   rating: number;
-  /** Which goo they are. Null for bots and story bosses, who are robots. */
+  /** Which goo they are. Null for bots, who are robots. Story bosses have their own. */
   goo: string | null;
   /** What floats inside their goo. */
   piece?: string;
