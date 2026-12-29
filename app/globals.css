@@ -1059,47 +1059,47 @@
     width: 12.5%;
     height: 12.5%;
 
-    b,
     i {
       width: 32%;
       aspect-ratio: 1;
-    }
-    i {
       background-size: 100%;
       image-rendering: pixelated;
     }
-    b {
-      display: grid;
-      place-items: center;
-      box-shadow: 0 0 0 2px #0a0a1c;
-      color: #0a0a1c;
-      font-size: clamp(0.75rem, calc(var(--board, 30rem) / 34), 1.5rem);
-      font-weight: 400;
-      line-height: 1;
-    }
   }
   /* Whatever you point at wiggles, a little more for pieces that have taken others (--swagger).
-     Pointed at for a while, it breaks into a dance move on the same beat, then wiggles again. */
+     Pointed at for a while, it breaks into a dance move on the same beat, then wiggles again.
+     A copy of its picture does the dancing, so it always turns about its own middle wherever the board puts it. */
   :is(cg-board piece.pointed:not(.dragging, .anim), .dance-demo) {
     --swagger: 1;
-    animation: wiggle 0.4s steps(4) infinite;
+    /* Hides its own picture under the dancing copy. Important, because chessground's unlayered size wins over this layer. */
+    background-size: 0 0 !important;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: inherit;
+      background-position: center;
+      background-size: 100% 100%;
+      background-repeat: no-repeat;
+      animation: wiggle 0.4s steps(4) infinite;
+    }
     &.showoff {
-      &[data-dance="flip"] {
+      &[data-dance="flip"]::before {
         animation: flip 0.8s steps(10);
       }
-      &[data-dance="twostep"] {
+      &[data-dance="twostep"]::before {
         animation: twostep 1.2s steps(8);
       }
-      &[data-dance="bounce"] {
+      &[data-dance="bounce"]::before {
         animation: bounce 0.8s steps(8);
       }
-      &[data-dance="spin"] {
+      &[data-dance="spin"]::before {
         animation: spin 1.2s steps(12);
       }
-      &[data-dance="shimmy"] {
+      &[data-dance="shimmy"]::before {
         animation: shimmy 0.8s steps(12);
       }
-      &[data-dance="bow"] {
+      &[data-dance="bow"]::before {
         animation: bow 1.2s steps(6);
       }
     }
@@ -1169,8 +1169,8 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    cg-board piece.pointed,
-    .dance-demo {
+    cg-board piece.pointed::before,
+    .dance-demo::before {
       animation: none !important;
     }
   }
@@ -1415,9 +1415,6 @@
     width: 72px;
     height: 72px;
     background: url("/piece/wN.svg") center / 100% no-repeat;
-    &.dance-demo {
-      transform-origin: center;
-    }
   }
   .parade {
     display: grid;

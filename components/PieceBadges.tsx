@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { iconImage } from "@/lib/badge";
+import { gooColor } from "@/lib/goos";
+import { hash } from "@/lib/random";
+import { splatterPicture } from "@/lib/splatter";
 import type { Line } from "@/shared/chess";
 import { pieceDeeds, story, type Deeds } from "@/shared/pieces";
-import type { Color } from "@/shared/protocol";
+import type { Color, PlayerInfo } from "@/shared/protocol";
 
-const KILL_COLORS = ["#e8925a", "#dfe6f5", "#ffd400", "#ff5aa8"];
-
-/** Up to three medals for the corner of a piece. */
-function medals({ kills, checks, promoted }: Deeds): { image: string; count?: number; color?: string }[] {
+/** Up to three medals for the corner of a piece. What it has eaten shows as goo instead. */
+function medals({ kills, checks, promoted }: Deeds): { image: string }[] {
   const all = [];
-  if (kills.length) all.push({ image: "", count: kills.length, color: KILL_COLORS[Math.min(kills.length, 4) - 1] });
   if (kills.some(({ role }) => role === "queen")) all.push({ image: iconImage("Kings", "#ffd400") });
   if (checks) all.push({ image: iconImage("Checks", "#7df9ff") });
   if (promoted) all.push({ image: iconImage("Promotions", "#6dff8f") });
@@ -23,18 +23,44 @@ const SHOW_OFF_EVERY_MS = 3200;
 const DANCES = ["flip", "twostep", "bounce", "spin", "shimmy", "bow"];
 const FIRST_DANCE: Record<string, string> = { pawn: "bounce", knight: "flip", bishop: "shimmy", rook: "twostep", queen: "spin", king: "bow" };
 
+/** Goo from a piece it has eaten wears off over this many moves, counting both sides'. */
+const GOO_WEARS_OFF = 12;
+const LETTER = { pawn: "P", knight: "N", bishop: "B", rook: "R", queen: "Q", king: "K" };
+
+/** How much goo is on a piece: each fresh meal adds half a splash, and wears off. Eat a lot at once and it piles up. */
+function mess({ kills }: Deeds, ply: number) {
+  const total = kills.reduce((sum, kill) => sum + 0.5 * Math.max(0, 1 - (ply - kill.ply) / GOO_WEARS_OFF), 0);
+  // In steps, so a splash is only redrawn when it visibly changes.
+  return Math.round(total * 20) / 20;
+}
+
 /** How much of a square one medal takes up, matching the stylesheet. */
 const MEDAL = 0.32;
 
 const isSquare = (x: number, y: number) => x >= 0 && x < 8 && y >= 0 && y < 8;
 
-/** Little medals on the pieces that have earned them. Point at the medals to read that piece's story so far.
- *  Without `history`, pieces only wiggle. */
-export function PieceBadges({ line, orientation, history }: { line: Line; orientation: Color; history: boolean }) {
+/** Little medals on the pieces that have earned them, and goo on the ones that have eaten, in the colour of whoever
+ *  they ate. Point at the medals to read that piece's story so far. Without `history`, there are no medals. */
+export function PieceBadges({ line, orientation, history, players }: { line: Line; orientation: Color; history: boolean; players: Record<Color, PlayerInfo | null> | null }) {
   const layer = useRef<HTMLDivElement>(null);
   const [pointed, setPointed] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const { alive } = useMemo(() => pieceDeeds(line), [line]);
+  const ply = line.moves.length;
+  const whiteGoo = gooColor(players?.white ?? { bot: 0, goo: "goo" });
+  const blackGoo = gooColor(players?.black ?? { bot: 0, goo: "goo" });
+  const splats = useMemo(() => {
+    const all = new Map<string, Promise<string>>();
+    for (const [square, deeds] of alive) {
+      const amount = mess(deeds, ply);
+      if (!amount) continue;
+      // Covered in the goo of the side it ate.
+      const goo = deeds.color === "white" ? blackGoo : whiteGoo;
+      const piece = `${deeds.color[0]}${LETTER[deeds.role]}`;
+      all.set(`${square} ${deeds.color} ${deeds.role}`, splatterPicture(piece, goo, amount, hash(deeds.color + deeds.home)));
+    }
+    return all;
+  }, [alive, ply, whiteGoo, blackGoo]);
   const earned = useMemo(() => new Map(history ? [...alive].map(([square, deeds]) => [square, medals(deeds)]) : []), [alive, history]);
 
   // The layer lets every click through to the board, so it listens from the outside.
@@ -61,14 +87,40 @@ export function PieceBadges({ line, orientation, history }: { line: Line; orient
     };
   }, [orientation, earned]);
 
-  // Whatever you point at dances. chessground places pieces with a transform, so turn each about its own middle.
+  // Goo goes on the piece itself, so it moves and dances with it. chessground reuses piece elements, so check them all
+  // whenever it changes any.
+  useEffect(() => {
+    const board = layer.current!.parentElement!.querySelector("cg-board");
+    if (!board) return;
+    let current = true;
+    const pictures = new Map<string, string>();
+    const paint = () => {
+      for (const piece of board.querySelectorAll<HTMLElement & { cgKey?: string }>("piece")) {
+        const [color, role] = ["white", "black"].includes(piece.classList[0]) ? piece.classList : [piece.classList[1], piece.classList[0]];
+        const picture = pictures.get(`${piece.cgKey} ${color} ${role}`);
+        const value = picture ? `url("${picture}")` : "";
+        if (piece.style.getPropertyValue("--splat") !== value) piece.style.setProperty("--splat", value);
+      }
+    };
+    const watch = new MutationObserver(paint);
+    // The old goo stays until the new pictures are ready, so nothing flickers.
+    Promise.all([...splats].map(async ([key, picture]) => pictures.set(key, await picture))).then(() => {
+      if (!current) return;
+      paint();
+      watch.observe(board, { childList: true, subtree: true, attributeFilter: ["class", "style"] });
+    });
+    return () => {
+      current = false;
+      watch.disconnect();
+    };
+  }, [splats]);
+
+  // Whatever you point at dances.
   useEffect(() => {
     if (!pointed) return;
     const pieces = layer.current!.parentElement!.querySelectorAll<HTMLElement & { cgKey?: string }>("cg-board piece");
     const piece = [...pieces].find(({ cgKey }) => cgKey === pointed);
     if (!piece) return;
-    const { m41, m42 } = new DOMMatrix(getComputedStyle(piece).transform);
-    piece.style.transformOrigin = `${m41 + piece.offsetWidth / 2}px ${m42 + piece.offsetHeight / 2}px`;
     // Every piece it has taken makes its wiggle a little bigger.
     piece.style.setProperty("--swagger", String(1 + 0.1 * Math.min(alive.get(pointed)?.kills.length ?? 0, 3)));
     piece.classList.add("pointed");
@@ -92,7 +144,6 @@ export function PieceBadges({ line, orientation, history }: { line: Line; orient
       piece.removeEventListener("animationend", done);
       piece.classList.remove("pointed", "showoff");
       delete piece.dataset.dance;
-      piece.style.transformOrigin = "";
       piece.style.removeProperty("--swagger");
     };
   }, [pointed, line, alive]);
@@ -112,9 +163,7 @@ export function PieceBadges({ line, orientation, history }: { line: Line; orient
         const [x, y] = place(square);
         return (
           <div key={square} className="medals" style={{ left: `${x * 12.5}%`, top: `${y * 12.5}%` }}>
-            {list.map(({ image, count, color }, i) =>
-              count ? <b key={i} style={{ background: color }}>{count}</b> : <i key={i} style={{ backgroundImage: `url("${image}")` }} />,
-            )}
+            {list.map(({ image }, i) => <i key={i} style={{ backgroundImage: `url("${image}")` }} />)}
           </div>
         );
       })}

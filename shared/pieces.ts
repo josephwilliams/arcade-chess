@@ -13,7 +13,8 @@ export interface Deeds {
   moves: number;
   checks: number;
   /** Who it has taken, by name. */
-  kills: { name: string; role: Role }[];
+  /** `ply` counts from 1: the move that took it. */
+  kills: { name: string; role: Role; ply: number }[];
   promoted: boolean;
   mated: boolean;
 }
@@ -49,7 +50,7 @@ export function pieceDeeds({ start, moves }: Line): { alive: Map<string, Deeds>;
     const nth = (named[color + role] = (named[color + role] ?? -1) + 1);
     board.set(square, { name: names[nth % names.length], color, role, home: makeSquare(square), moves: 0, checks: 0, kills: [], promoted: false, mated: false });
   }
-  for (const uci of moves) {
+  for (const [index, uci] of moves.entries()) {
     const move = parseUci(uci);
     if (!move || !("from" in move)) break;
     const piece = board.get(move.from)!;
@@ -67,7 +68,7 @@ export function pieceDeeds({ start, moves }: Line): { alive: Map<string, Deeds>;
       const victimAt = enPassant ? move.to + (piece.color === "white" ? -8 : 8) : move.to;
       const victim = board.get(victimAt);
       if (victim) {
-        piece.kills.push({ name: victim.name, role: victim.role });
+        piece.kills.push({ name: victim.name, role: victim.role, ply: index + 1 });
         fallen.push(victim);
         board.delete(victimAt);
       }

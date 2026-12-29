@@ -489,7 +489,7 @@ export function GameScreen({ id }: { id: string }) {
       <h1 className="sr-only">{watching ? "Watching a game" : "Your game"}</h1>
       <Effects ref={effects} orientation={you} watching={watching} advantage={game?.advantage ?? null} level={game?.level ?? 0} hunting={huntingNow} onRoomy={setRoomy}>
         <Board ref={board} orientation={you} start={game?.start} onMove={onMove} />
-        {!rolling && <PieceBadges line={line} orientation={you} history={!mission} />}
+        {!rolling && <PieceBadges line={line} orientation={you} history={!mission} players={game?.players ?? null} />}
         <EmojiRain drops={drops} />
         {status === "waiting" && <Invite />}
       </Effects>

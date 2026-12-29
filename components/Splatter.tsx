@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { drawSplatter, SPLATTER_SIZE } from "@/lib/splatter";
+import { drawSplatter, SPLATTER_SIZE, splatterAlpha } from "@/lib/splatter";
 
 /** Goo splashed over a piece, cut to the piece's own outline. `piece` names its picture, such as "wN". */
 export function Splatter({ color, mess, seed, piece }: { color: string; mess: number; seed: number; piece: string }) {
@@ -15,7 +15,7 @@ export function Splatter({ color, mess, seed, piece }: { color: string; mess: nu
       width={SPLATTER_SIZE}
       height={SPLATTER_SIZE}
       // Old goo fades as it wears off.
-      style={{ maskImage: outline, WebkitMaskImage: outline, opacity: Math.min(1, 0.45 + mess * 0.55) }}
+      style={{ maskImage: outline, WebkitMaskImage: outline, opacity: splatterAlpha(mess) }}
     />
   );
 }

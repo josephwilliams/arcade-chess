@@ -70,42 +70,43 @@ cg-board square.oc.premove-dest {
   display: none;
 }
 
+/* --splat is goo from what the piece has eaten, laid over it (PieceBadges). */
 .cg-wrap piece {
   image-rendering: pixelated;
 }
 .cg-wrap piece.pawn.white {
-  background-image: url("/piece/wP.svg");
+  background-image: var(--splat, none), url("/piece/wP.svg");
 }
 .cg-wrap piece.knight.white {
-  background-image: url("/piece/wN.svg");
+  background-image: var(--splat, none), url("/piece/wN.svg");
 }
 .cg-wrap piece.bishop.white {
-  background-image: url("/piece/wB.svg");
+  background-image: var(--splat, none), url("/piece/wB.svg");
 }
 .cg-wrap piece.rook.white {
-  background-image: url("/piece/wR.svg");
+  background-image: var(--splat, none), url("/piece/wR.svg");
 }
 .cg-wrap piece.queen.white {
-  background-image: url("/piece/wQ.svg");
+  background-image: var(--splat, none), url("/piece/wQ.svg");
 }
 .cg-wrap piece.king.white {
-  background-image: url("/piece/wK.svg");
+  background-image: var(--splat, none), url("/piece/wK.svg");
 }
 .cg-wrap piece.pawn.black {
-  background-image: url("/piece/bP.svg");
+  background-image: var(--splat, none), url("/piece/bP.svg");
 }
 .cg-wrap piece.knight.black {
-  background-image: url("/piece/bN.svg");
+  background-image: var(--splat, none), url("/piece/bN.svg");
 }
 .cg-wrap piece.bishop.black {
-  background-image: url("/piece/bB.svg");
+  background-image: var(--splat, none), url("/piece/bB.svg");
 }
 .cg-wrap piece.rook.black {
-  background-image: url("/piece/bR.svg");
+  background-image: var(--splat, none), url("/piece/bR.svg");
 }
 .cg-wrap piece.queen.black {
-  background-image: url("/piece/bQ.svg");
+  background-image: var(--splat, none), url("/piece/bQ.svg");
 }
 .cg-wrap piece.king.black {
-  background-image: url("/piece/bK.svg");
+  background-image: var(--splat, none), url("/piece/bK.svg");
 }
