@@ -371,10 +371,21 @@
     }
   }
   .story-tile {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    gap: 1.25rem;
     color: var(--text);
     font-size: 1.125rem;
     line-height: 1.2;
 
+    .pixelbot {
+      width: 4.5rem;
+    }
+    > span {
+      display: grid;
+      gap: 0.25rem;
+    }
     strong {
       color: var(--bright);
       font-weight: 400;

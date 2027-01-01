@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { send, subscribe } from "@/lib/socket";
 import { prepareAudio } from "@/lib/sound";
 import { dareFor, today } from "@/shared/dares";
+import { castLook } from "@/shared/story";
 import { BOT_LEVELS, TIME_CONTROLS, VARIANTS, type BotLevel, type ClientMessage, type LiveGame, type Profile, type TimeControlId, type TopGame, type Variant } from "@/shared/protocol";
 import { rankOf } from "@/shared/ranks";
 import { BOT_PLAYERS, START_RATING } from "@/shared/tuning";
@@ -171,8 +172,11 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
         )}
       </section>
       <Link className="tile story-tile" href="/story">
-        <strong>Story mode</strong>
-        <span>Aliens have invaded. Beat them one board at a time.</span>
+        <PixelBot {...castLook("zorp")} />
+        <span>
+          <strong>Story mode</strong>
+          <span>Aliens have invaded. Beat them one board at a time.</span>
+        </span>
       </Link>
       <section className="tile bots-tile" aria-labelledby="bots">
         <h2 id="bots">Play the bot</h2>
