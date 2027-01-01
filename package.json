@@ -34,6 +34,7 @@
     "zod": "^4"
   },
   "devDependencies": {
+    "@sentry/cli": "^4.9.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.8",
     "@types/react": "^19",

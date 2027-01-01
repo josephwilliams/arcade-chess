@@ -78,10 +78,10 @@ function pack(message: ServerMessage): string {
   return text;
 }
 
-/** Sent too often to log each one: moves, glances at the lobby, and emotes. Games log how they end instead. */
+/** Sent too often to note each one: moves, glances at the lobby, and emotes. How each game ends is noted instead. */
 const QUIET = new Set<ClientMessage["t"]>(["move", "live", "top", "leaders", "past", "emote", "throw", "profile"]);
 
-/** A message's plain fields, for the log. */
+/** A message's plain fields, for a breadcrumb. */
 const details = (message: ClientMessage) =>
   Object.fromEntries(Object.entries(message).filter(([key, value]) => key !== "t" && ["string", "number", "boolean"].includes(typeof value)));
 
@@ -97,8 +97,10 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
   const idle = new WeakMap<WebSocket, () => boolean>();
 
   server.on("connection", (socket) => {
+    const { note, user, report } = trail();
     const connection: Connection = {
       send: (message: ServerMessage) => {
+        if (message.t === "end") note(`Game over: ${message.result.reason}`, { winner: message.result.winner ?? "draw" });
         if (socket.readyState === socket.OPEN) socket.send(pack(message));
       },
     };
@@ -138,7 +140,6 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
       lobby.disconnected(connection);
     });
 
-    const { note, user, report } = trail();
     socket.on("message", (data) => void handle(data.toString()).catch((error) => {
       report(error);
       socket.close(1011, "Something went wrong");

@@ -5,7 +5,7 @@
  *   pnpm deploy:server https://arcade-chess-sigma.vercel.app
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Sandbox } from "@vercel/sandbox";
@@ -25,11 +25,19 @@ const STOCKFISH = {
  */
 const VCPUS = 4;
 
-const bundle = join(tmpdir(), "arcade-chess-server.mjs");
+const out = mkdtempSync(join(tmpdir(), "arcade-chess-server-"));
+const bundle = join(out, "server.mjs");
 execFileSync("node_modules/.bin/esbuild", [
-  "server/index.ts", "--bundle", "--platform=node", "--format=esm", "--target=node24", `--outfile=${bundle}`, "--log-level=warning",
+  "server/index.ts", "--bundle", "--platform=node", "--format=esm", "--target=node24", `--outfile=${bundle}`, "--log-level=warning", "--sourcemap",
   "--banner:js=import { createRequire as bannerRequire } from 'node:module'; const require = bannerRequire(import.meta.url);",
 ], { stdio: "inherit" });
+
+// Stamps the bundle and sends its source map to Sentry, so the game server's stack traces show the real code.
+if (process.env.SENTRY_AUTH_TOKEN) {
+  const cli = (...args: string[]) => execFileSync("node_modules/.bin/sentry-cli", args, { stdio: ["ignore", "ignore", "inherit"] });
+  cli("sourcemaps", "inject", out);
+  cli("sourcemaps", "upload", "--org", "dilo-kh", "--project", "arcade-chess-server", out);
+} else console.warn("No SENTRY_AUTH_TOKEN: the game server's stack traces will show bundled code");
 
 const sandbox = await Sandbox.getOrCreate({
   name: SANDBOX,

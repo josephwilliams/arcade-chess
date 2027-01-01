@@ -110,7 +110,7 @@ async function connect() {
   try {
     open(await serverUrl());
   } catch (error) {
-    Sentry.logger.warn("Couldn't reach the game server", { attempt: attempts, error: String(error) });
+    Sentry.addBreadcrumb({ category: "game.socket", message: "couldn't reach the game server", level: "warning", data: { attempts, error: String(error) } });
     listeners.forEach((listener) => listener.onClose?.());
     retry();
   } finally {
@@ -131,9 +131,8 @@ function open(url: string) {
   };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data) as ServerMessage;
-    Sentry.addBreadcrumb({ category: "game.receive", message: message.t, data: crumb(message), level: message.t === "error" ? "warning" : "info" });
-    if (message.t === "error") Sentry.logger.warn(`Game server said no: ${message.code}`);
-    if (message.t === "end") Sentry.logger.info(`Game over: ${message.result.reason}`, { winner: message.result.winner ?? "draw" });
+    const data = message.t === "end" ? { reason: message.result.reason, winner: message.result.winner ?? "draw" } : crumb(message);
+    Sentry.addBreadcrumb({ category: "game.receive", message: message.t, data, level: message.t === "error" ? "warning" : "info" });
     if (message.t === "profile") {
       rememberBot(message.profile);
       applyLooks(message.profile.looks);
@@ -143,7 +142,7 @@ function open(url: string) {
   socket.onclose = ({ code, reason }) => {
     Sentry.addBreadcrumb({ category: "game.socket", message: "closed", data: { code, reason } });
     // 1008 is the game server refusing something this page sent: a bug here, or someone poking at it.
-    if (code === 1008) Sentry.logger.error(`The game server closed the connection: ${reason}`);
+    if (code === 1008 || code === 1011) Sentry.captureMessage(`The game server closed the connection: ${reason}`, "warning");
     socket = null;
     ready = false;
     // Nothing was going on. The next message or page reconnects.
