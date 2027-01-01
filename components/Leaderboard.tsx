@@ -45,12 +45,12 @@ export function Leaderboard() {
       </fieldset>
       {leaders?.length ? (
         <ol>
-          {leaders.map(({ rank, you, name, rating, games, wins, ...look }) => (
+          {leaders.map(({ rank, you, name, rating, games, wins, page, ...look }) => (
             <li key={rank} className={you ? "you" : ""} value={rank}>
               <b>{rank}</b>
               <PixelBot {...look} />
               <span>
-                {name}{you && " (you)"}
+                {page ? <Link href={`/player/${encodeURIComponent(name)}`}>{name}</Link> : name}{you && " (you)"}
                 <small>{wins} {wins === 1 ? "win" : "wins"} in {games} {games === 1 ? "game" : "games"}</small>
               </span>
               <strong><RankName rating={rating} place={rank} /></strong>

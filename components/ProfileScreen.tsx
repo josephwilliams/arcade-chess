@@ -68,6 +68,7 @@ export function ProfileScreen({ feats, openings }: Props) {
             <div className="controls">
               <button className="button primary" onClick={() => send({ t: "reroll", what: "bot" })}>New colour</button>
               {account?.canRename && <button className="button" onClick={() => setRenaming(!renaming)}>Change username</button>}
+              <Link className="button" href={`/player/${encodeURIComponent(profile!.name)}`}>Your public page</Link>
               <button className="button" onClick={() => void signOut()}>Sign out</button>
             </div>
           )}

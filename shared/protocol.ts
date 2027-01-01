@@ -107,6 +107,8 @@ export interface Leader extends PlayerInfo, Standing {
   rank: number;
   /** The player receiving this message. */
   you: boolean;
+  /** Has a page at /player/<name>: a member with a username. */
+  page: boolean;
 }
 
 export interface Profile extends PlayerInfo {
@@ -122,6 +124,30 @@ export interface Profile extends PlayerInfo {
   member: boolean;
   /** How they see the board and pieces. */
   looks: Looks;
+}
+
+/** What any signed-in player sees on a member's page: their goo, ranks, numbers and badges. */
+export interface PublicProfile extends PlayerInfo {
+  ranked: Partial<Record<TimeControlId, Standing>>;
+  games: number;
+  wins: number;
+  bestStreak: number;
+  found: Record<string, number>;
+}
+
+/** One finished game in a player's history, from their side. */
+export interface HistoryGame {
+  id: string;
+  endedAt: number;
+  timeControl: TimeControlId;
+  chess960: boolean;
+  color: Color;
+  opponent: PlayerInfo;
+  /** The opponent was a member, with a page at /player/<name>. Not bots, bosses or guests. */
+  opponentPage: boolean;
+  result: "won" | "lost" | "draw";
+  reason: EndReason;
+  moves: number;
 }
 
 /** A player's numbers after the game, and how far the rating moved. */
@@ -220,6 +246,8 @@ export type ClientMessage =
   | { t: "forget"; pass: string }
   /** From the admin dashboard. */
   | { t: "admin"; pass: string }
+  /** A member's public page, and their games ending before `before`. Only for signed-in players. */
+  | { t: "player"; name: string; before?: number }
   | { t: "create"; timeControl: TimeControlId; variant: Variant }
   | { t: "seek"; timeControl: TimeControlId; variant: Variant }
   | { t: "unseek" }
@@ -250,6 +278,8 @@ export type ServerMessage =
   | { t: "created"; id: string }
   | { t: "forgotten" }
   | { t: "stats"; stats: ServerStats }
+  /** `profile` is null if there's no such member; `signIn` if the asker isn't signed in. */
+  | { t: "player"; name: string; before: number | null; profile: PublicProfile | null; games: HistoryGame[]; more: boolean; signIn?: true }
   | { t: "state"; state: GameState }
   | { t: "move"; ply: number; uci: string; clocks: Clocks }
   | ({ t: "fx" } & Fx)

@@ -61,6 +61,10 @@ export function parseMessage(raw: string): ClientMessage | null {
   const valid = {
     forget: () => typeof message.pass === "string" && message.pass.length <= 2048,
     admin: () => typeof message.pass === "string" && message.pass.length <= 2048,
+    player: () =>
+      typeof message.name === "string" &&
+      /^[A-Za-z0-9_-]{1,32}$/.test(message.name) &&
+      (message.before === undefined || (Number.isSafeInteger(message.before) && (message.before as number) > 0)),
     hello: () => typeof message.token === "string" && /^[\w-]{16,64}$/.test(message.token) && (message.pass === undefined || (typeof message.pass === "string" && message.pass.length <= 2048)),
     create: () => termsOk,
     seek: () => termsOk,
@@ -269,6 +273,14 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
         }
         case "past":
           return sendPast(message.id);
+        case "player": {
+          const page: Extract<ServerMessage, { t: "player" }> = { t: "player", name: message.name, before: message.before ?? null, profile: null, games: [], more: false };
+          // Players' pages are for members: a guest is asked to sign in.
+          if (!isMember(token)) return connection.send({ ...page, signIn: true });
+          const found = store.publicProfile(message.name);
+          if (!found) return connection.send(page);
+          return connection.send({ ...page, profile: found.profile, ...store.history(found.id, message.before) });
+        }
         case "move":
           return current?.move(connection, message.uci, message.ply);
         case "resign":

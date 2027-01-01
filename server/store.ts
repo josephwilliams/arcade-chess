@@ -7,12 +7,13 @@ import { today } from "../shared/dares";
 import { DEFAULT_LOOKS, type LookKind, type Looks } from "../shared/looks";
 import { isMember } from "../lib/pass";
 import { nameFrom } from "../shared/names";
-import type { Color, EndReason, Leader, PastGame, PlayerInfo, Profile, RatingChange, Standing, TimeControlId } from "../shared/protocol";
+import type { Color, EndReason, HistoryGame, Leader, PastGame, PlayerInfo, Profile, PublicProfile, RatingChange, Standing, TimeControlId } from "../shared/protocol";
 import type { Slot } from "../shared/wardrobe";
 import type { ServerStats } from "../shared/admin";
-import { LEADERS_SHOWN, START_RATING } from "./tuning";
+import { HISTORY_PAGE, LEADERS_SHOWN, START_RATING } from "./tuning";
 
 interface PlayerRow {
+  id: string;
   name: number;
   bot: number;
   rating: number;
@@ -133,6 +134,22 @@ export class Store {
     for (const [name, type] of Object.entries(LATER_COLUMNS)) {
       if (!existing.has(name)) this.db.exec(`ALTER TABLE players ADD COLUMN ${name} ${type}`);
     }
+    const gameColumns = new Set(this.prepare("SELECT name FROM pragma_table_info('games')").all().map(({ name }) => name));
+    if (!gameColumns.has("white_player")) {
+      // Who played each side, for their history. Games from before are matched to members by the name they played under.
+      this.db.exec(`
+        ALTER TABLE games ADD COLUMN white_player TEXT;
+        ALTER TABLE games ADD COLUMN black_player TEXT;
+        UPDATE games SET
+          white_player = (SELECT id FROM players WHERE member = 1 AND username = json_extract(games.players, '$.white.name') AND json_extract(games.players, '$.white.goo') IS NOT NULL),
+          black_player = (SELECT id FROM players WHERE member = 1 AND username = json_extract(games.players, '$.black.name') AND json_extract(games.players, '$.black.goo') IS NOT NULL);
+      `);
+    }
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS games_white ON games (white_player, ended_at) WHERE white_player IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS games_black ON games (black_player, ended_at) WHERE black_player IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS players_username ON players (username COLLATE NOCASE) WHERE member = 1;
+    `);
     // Mitosis became Moat.
     this.db.exec("UPDATE players SET goo = 'moat' WHERE goo = 'mitosis'");
   }
@@ -156,7 +173,7 @@ export class Store {
       ...this.player(token),
       games,
       wins,
-      ranked: Object.fromEntries(Object.entries(this.ranked(token)).map(([id, standing]) => [id, { ...standing, ...this.placeOf(token, id as TimeControlId) }])),
+      ranked: this.ranked(token),
       bestStreak: best_streak,
       found: this.found(token),
       dare: { done: dare_day === day, streak: dare_day >= day - 1 ? dare_streak : 0 },
@@ -166,7 +183,11 @@ export class Store {
   }
 
   found(token: string): Record<string, number> {
-    const rows = this.prepare("SELECT item, times FROM found WHERE player = ?").all(key(token));
+    return this.foundOf(key(token));
+  }
+
+  private foundOf(id: string): Record<string, number> {
+    const rows = this.prepare("SELECT item, times FROM found WHERE player = ?").all(id);
     return Object.fromEntries(rows.map(({ item, times }) => [item, times])) as Record<string, number>;
   }
 
@@ -178,13 +199,21 @@ export class Store {
   }
 
   private ranked(token: string): Profile["ranked"] {
-    const rows = this.prepare("SELECT time_control, rating, games, wins FROM ladder WHERE player = ?").all(key(token));
-    return Object.fromEntries(rows.map(({ time_control, ...standing }) => [time_control, standing]));
+    return this.rankedOf(key(token));
+  }
+
+  /** Standings at each time control, with the place in the world where it's on the board. */
+  private rankedOf(id: string): Profile["ranked"] {
+    const rows = this.prepare("SELECT time_control, rating, games, wins FROM ladder WHERE player = ?").all(id) as unknown as (Standing & { time_control: TimeControlId })[];
+    return Object.fromEntries(rows.map(({ time_control, ...standing }) => [time_control, { ...standing, ...this.placeAt(id, time_control) }]));
   }
 
   /** `token`'s place in the world at a time control, in the leaderboard's order: only if it's on the board. */
   placeOf(token: string, timeControl: TimeControlId): { place?: number } {
-    const id = key(token);
+    return this.placeAt(key(token), timeControl);
+  }
+
+  private placeAt(id: string, timeControl: TimeControlId): { place?: number } {
     const mine = this.prepare("SELECT ladder.rating, ladder.wins FROM ladder JOIN players ON players.id = ladder.player WHERE player = ? AND time_control = ? AND players.member = 1").get(id, timeControl) as
       | { rating: number; wins: number }
       | undefined;
@@ -215,6 +244,7 @@ export class Store {
       wins: row.ladder_wins,
       rank: row.rank,
       you: row.player === id,
+      page: row.username !== null,
     }));
   }
 
@@ -329,6 +359,7 @@ export class Store {
     this.together(() => {
       for (const table of ["found", "ladder"]) this.prepare(`DELETE FROM ${table} WHERE player = ?`).run(id);
       this.prepare("DELETE FROM players WHERE id = ?").run(id);
+      for (const side of ["white", "black"]) this.prepare(`UPDATE games SET ${side}_player = NULL WHERE ${side}_player = ?`).run(id);
       if (username) {
         for (const side of ["white", "black"]) {
           this.prepare(`UPDATE games SET players = json_set(players, '$.${side}.name', ?) WHERE json_extract(players, '$.${side}.name') = ?`)
@@ -358,10 +389,50 @@ export class Store {
     return row?.times === 1;
   }
 
-  /** Only ever called with a game that's over. */
-  saveGame({ id, start, moves, timeControl, players, result, view, endedAt }: PastGame) {
-    this.prepare("INSERT OR REPLACE INTO games (id, fen, chess960, moves, time_control, players, winner, reason, view, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, start.fen === STANDARD.fen ? null : start.fen, start.chess960 ? 1 : 0, moves, timeControl, JSON.stringify(players), result.winner, result.reason, view, endedAt);
+  /** Only ever called with a game that's over. `seats` are the players' tokens; a bot's side has none. */
+  saveGame({ id, start, moves, timeControl, players, result, view, endedAt }: PastGame, seats: Record<Color, string | null> = { white: null, black: null }) {
+    const player = (token: string | null) => (token && isMember(token) ? key(token) : null);
+    this.prepare(
+      "INSERT OR REPLACE INTO games (id, fen, chess960, moves, time_control, players, winner, reason, view, ended_at, white_player, black_player) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(id, start.fen === STANDARD.fen ? null : start.fen, start.chess960 ? 1 : 0, moves, timeControl, JSON.stringify(players), result.winner, result.reason, view, endedAt, player(seats.white), player(seats.black));
+  }
+
+  /** A member's public page, found by username: null for anyone else. */
+  publicProfile(username: string): { id: string; profile: PublicProfile } | null {
+    const row = this.prepare("SELECT * FROM players WHERE member = 1 AND username = ? COLLATE NOCASE").get(username) as unknown as PlayerRow | undefined;
+    if (!row) return null;
+    return {
+      id: row.id,
+      profile: { ...infoOf(row), games: row.games, wins: row.wins, bestStreak: row.best_streak, ranked: this.rankedOf(row.id), found: this.foundOf(row.id) },
+    };
+  }
+
+  /** A page of a member's finished games, newest first, ending before `before`. */
+  history(id: string, before = Number.MAX_SAFE_INTEGER, size = HISTORY_PAGE): { games: HistoryGame[]; more: boolean } {
+    const rows = this.prepare(`
+        SELECT * FROM (
+          SELECT id, fen, chess960, moves, time_control, players, winner, reason, ended_at, 'white' AS color, black_player AS opponent FROM games WHERE white_player = ? AND ended_at < ?
+          UNION ALL
+          SELECT id, fen, chess960, moves, time_control, players, winner, reason, ended_at, 'black' AS color, white_player AS opponent FROM games WHERE black_player = ? AND ended_at < ?
+        ) ORDER BY ended_at DESC, id LIMIT ?`)
+      .all(id, before, id, before, size + 1) as unknown as (GameRow & { id: string; color: Color; opponent: string | null })[];
+    const games = rows.slice(0, size).map((row): HistoryGame => {
+      const players = JSON.parse(row.players) as Record<Color, PlayerInfo>;
+      const opponent = players[row.color === "white" ? "black" : "white"];
+      return {
+        id: row.id,
+        endedAt: row.ended_at,
+        timeControl: row.time_control,
+        chess960: row.chess960 === 1,
+        color: row.color,
+        opponent,
+        opponentPage: row.opponent !== null && (this.prepare("SELECT username FROM players WHERE id = ?").get(row.opponent) as { username: string | null } | undefined)?.username != null,
+        result: row.winner === null ? "draw" : row.winner === row.color ? "won" : "lost",
+        reason: row.reason,
+        moves: row.moves.match(/[\w-][\w-](?:\.[1-4])?/g)?.length ?? 0,
+      };
+    });
+    return { games, more: rows.length > size };
   }
 
   past(id: string): PastGame | null {

@@ -908,6 +908,55 @@
   }
 
   .notice,
+  /* A player's finished games: the result, who against and how, then a replay. */
+  .history {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: var(--gap);
+
+    li {
+      display: grid;
+      grid-template-columns: 4rem 1fr auto;
+      align-items: center;
+      gap: var(--gap);
+      padding: 0.5rem 0.75rem;
+      background: var(--box);
+    }
+    b {
+      padding: 0.2rem 0;
+      background: var(--raised);
+      color: var(--bright);
+      text-align: center;
+    }
+    .won b {
+      background: var(--blue);
+    }
+    .lost b {
+      background: var(--red);
+    }
+    span {
+      display: grid;
+      gap: 0.15rem;
+      min-width: 0;
+    }
+    small {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    a:not(.button) {
+      color: var(--bright);
+      text-decoration: underline;
+    }
+    .button {
+      font-size: 1rem;
+    }
+  }
+  .leaderboard li a {
+    color: inherit;
+    text-decoration: underline;
+  }
+
   /* The admin dashboard: wide, quiet, numbers first. */
   .admin-page {
     width: min(100% - 2rem, 72rem);

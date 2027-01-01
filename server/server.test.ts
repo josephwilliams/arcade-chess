@@ -106,6 +106,7 @@ test("Scholar's Mate ends in FATALITY, with no engine data on the wire", async (
     error: ["code"],
     forgotten: [],
     stats: ["stats"],
+    player: ["player"],
   };
   const stateKeys = ["advantage", "bot", "clocks", "crowd", "id", "level", "mission", "moves", "players", "rated", "result", "score", "start", "status", "timeControl", "watching", "you"];
   for (const client of [players.white, players.black]) {
@@ -477,6 +478,103 @@ test("one address can't take every seat", async () => {
   for (const socket of opened) socket.terminate();
 });
 
+/** A finished game for the store, between two tokens (null for a bot). */
+function finished(id: string, endedAt: number, seats: Record<Color, string | null>, local: Store, winner: Color | null = "white") {
+  const info = (token: string | null) => (token ? local.player(token) : { name: "Rookie", bot: 1, rating: 800, goo: null, hat: null, dance: null, streak: 0 });
+  local.saveGame(
+    { id, start: STANDARD, moves: "abcd", timeControl: "3+0", players: { white: info(seats.white), black: info(seats.black) }, result: { winner, reason: "checkmate" }, view: "white", endedAt },
+    seats,
+  );
+}
+
+test("a member's page: found by username in any case, with their badges and ranks", () => {
+  const local = new Store(":memory:");
+  const ada = memberToken("user_ada");
+  local.setUsername(ada, "Ada_L");
+  local.award(ada, "fatality");
+  local.recordGame(ada, 12, true, "3+0");
+  const page = local.publicProfile("ada_l")!;
+  assert.equal(page.profile.name, "Ada_L");
+  assert.equal(page.profile.found.fatality, 1);
+  assert.ok(page.profile.ranked["3+0"]);
+  // Nothing private comes with it.
+  assert.deepEqual(Object.keys(page.profile).filter((k) => ["looks", "dare", "member"].includes(k)), []);
+  assert.equal(local.publicProfile("nobody"), null);
+  // Guests have no page, even by the name they're shown under.
+  const guest = randomUUID();
+  assert.equal(local.publicProfile(local.player(guest).name), null);
+});
+
+test("history pages go back in time, from each side, and end", () => {
+  const local = new Store(":memory:");
+  const ada = memberToken("user_ada");
+  const bob = memberToken("user_bob");
+  local.setUsername(ada, "ada");
+  local.setUsername(bob, "bob");
+  for (let i = 1; i <= 45; i++) finished(`g${i}`, 1000 + i, i % 3 ? { white: ada, black: bob } : { white: null, black: ada }, local, i % 5 ? "white" : null);
+  const { id } = local.publicProfile("ada")!;
+  const first = local.history(id);
+  assert.equal(first.games.length, 20);
+  assert.equal(first.more, true);
+  assert.equal(first.games[0].id, "g45");
+  assert.deepEqual(first.games.map((g) => g.endedAt), [...first.games.map((g) => g.endedAt)].sort((a, b) => b - a));
+  const second = local.history(id, first.games.at(-1)!.endedAt);
+  const third = local.history(id, second.games.at(-1)!.endedAt);
+  assert.equal(third.games.length, 5);
+  assert.equal(third.more, false);
+  assert.equal(new Set([...first.games, ...second.games, ...third.games].map((g) => g.id)).size, 45);
+  const g45 = first.games[0];
+  assert.deepEqual([g45.color, g45.result, g45.opponent.name, g45.opponentPage], ["black", "draw", "Rookie", false]);
+  const g44 = first.games[1];
+  assert.deepEqual([g44.color, g44.result, g44.opponent.name, g44.moves, g44.opponentPage], ["white", "won", "bob", 2, true]);
+  // Bob sees the same games from his side.
+  assert.equal(local.history(local.publicProfile("bob")!.id, Number.MAX_SAFE_INTEGER, 100).games.length, 30);
+});
+
+test("a deleted account's games leave its history and its page", () => {
+  const local = new Store(":memory:");
+  const ada = memberToken("user_ada");
+  const bob = memberToken("user_bob");
+  local.setUsername(ada, "ada");
+  local.setUsername(bob, "bob");
+  finished("g1", 1, { white: ada, black: bob }, local);
+  const { id } = local.publicProfile("ada")!;
+  local.forget(ada);
+  assert.equal(local.publicProfile("ada"), null);
+  assert.equal(local.history(id).games.length, 0);
+  // Bob keeps the game, against a deleted player.
+  const [game] = local.history(local.publicProfile("bob")!.id).games;
+  assert.equal(game.opponent.name, DELETED_NAME);
+});
+
+test("a guest's seat isn't linked, and guests can't see players' pages", async () => {
+  const local = new Store(":memory:");
+  const guest = randomUUID();
+  const ada = memberToken("user_ada");
+  local.setUsername(ada, "ada");
+  finished("g1", 1, { white: guest, black: ada }, local);
+  assert.equal(local.history(local.publicProfile("ada")!.id).games[0].opponent.name, local.player(guest).name);
+
+  const name = `pg_${randomUUID().slice(0, 8)}`;
+  const member = await TestClient.connect(url, randomUUID(), { name });
+  member.send({ t: "profile" });
+  await member.next("profile");
+  const onlooker = await TestClient.connect(url, randomUUID(), { guest: true });
+  onlooker.send({ t: "player", name });
+  assert.deepEqual(await onlooker.next("player"), { t: "player", name, before: null, profile: null, games: [], more: false, signIn: true });
+
+  const viewer = await TestClient.connect(url, randomUUID(), { name: `pv_${randomUUID().slice(0, 8)}` });
+  viewer.send({ t: "player", name: name.toUpperCase() });
+  const page = await viewer.next("player");
+  assert.equal(page.profile?.name, name);
+  viewer.send({ t: "player", name: "no_such_player" });
+  assert.equal((await viewer.next("player", (m) => m.name === "no_such_player")).profile, null);
+  // A name that can't be a username is refused outright.
+  viewer.send({ t: "player", name: "../etc" } as never);
+  assert.equal(await viewer.closed(), 1008);
+  for (const client of [member, onlooker]) client.close();
+});
+
 test("usage adds up by day", () => {
   const local = new Store(":memory:");
   local.addUsage(60_000, 1_500);
@@ -634,6 +732,25 @@ test("an older database gains the new columns and keeps its players", () => {
   old.close();
   const { rating, wins, streak, hat } = new Store(path).profile("a");
   assert.deepEqual([rating, wins, streak, hat], [1456, 5, 0, null]);
+});
+
+test("games saved before players were linked are matched to members by name", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "arcade-")), "old-games.db");
+  const before = new Store(path);
+  const ada = memberToken("user_ada");
+  before.setUsername(ada, "ada");
+  const guest = randomUUID();
+  finished("g1", 1, { white: ada, black: null }, before);
+  finished("g2", 2, { white: guest, black: ada }, before);
+  // A guest who happened to be shown as "ada" isn't her.
+  const raw = new DatabaseSync(path);
+  raw.exec(`INSERT INTO games (id, chess960, moves, time_control, players, winner, reason, view, ended_at)
+    VALUES ('g3', 0, '', '3+0', '{"white":{"name":"ada","bot":1,"rating":1,"goo":null,"hat":null,"dance":null,"streak":0},"black":{"name":"x","bot":1,"rating":1,"goo":"goo","hat":null,"dance":null,"streak":0}}', 'white', 'checkmate', 'white', 3)`);
+  raw.exec("DROP INDEX games_white; DROP INDEX games_black; ALTER TABLE games DROP COLUMN white_player; ALTER TABLE games DROP COLUMN black_player;");
+  raw.close();
+  const after = new Store(path);
+  const games = after.history(after.publicProfile("ada")!.id).games;
+  assert.deepEqual(games.map((g) => [g.id, g.color]), [["g2", "black"], ["g1", "white"]]);
 });
 
 test("people can't take moves back against each other", async () => {
