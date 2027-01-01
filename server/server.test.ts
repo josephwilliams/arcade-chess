@@ -382,6 +382,44 @@ test("outfits need unlocking", async () => {
   assert.equal((await human.next("profile")).profile.goo, "goo");
 });
 
+test("members choose their board, tint and pieces; guests only their pieces", async () => {
+  const member = await TestClient.connect(url, randomUUID(), { name: "looker" });
+  const guest = await TestClient.connect(url, randomUUID(), { guest: true });
+  for (const client of [member, guest]) {
+    client.send({ t: "look", kind: "board", id: "wood" });
+    client.send({ t: "look", kind: "tint", id: "neon" });
+    client.send({ t: "look", kind: "pieces", id: "crisp" });
+  }
+  const crisp = (m: { profile: { looks: { pieces: string } } }) => m.profile.looks.pieces === "crisp";
+  assert.deepEqual((await member.next("profile", crisp)).profile.looks, { board: "wood", pieces: "crisp", tint: "neon" });
+  assert.deepEqual((await guest.next("profile", crisp)).profile.looks, { board: "arcade", pieces: "crisp", tint: "classic" });
+  member.close();
+  guest.close();
+});
+
+test("a weapon is worn only once its feat is found", async () => {
+  const member = await TestClient.connect(url, randomUUID(), { name: "warrior" });
+  member.send({ t: "wear", slot: "weapon", id: "sword" });
+  assert.equal((await member.next("profile")).profile.weapon ?? null, null);
+  store.award(member.member, "family-fork");
+  member.send({ t: "wear", slot: "weapon", id: "sword" });
+  assert.equal((await member.next("profile", (m) => m.profile.weapon === "sword")).profile.weapon, "sword");
+  member.send({ t: "wear", slot: "weapon", id: null });
+  assert.equal((await member.next("profile", (m) => !m.profile.weapon)).profile.weapon, null);
+  member.close();
+});
+
+test("Rookie and Pro keep their ratings; Boss rolls one between 1900 and 2000 each game", () => {
+  const rating = (level: "easy" | "medium" | "hard") => new Game({ id: "bot", timeControl: "3+0", engines: idle, bot: { color: "black", level } }).player("black")!.rating;
+  assert.equal(rating("easy"), 800);
+  assert.equal(rating("medium"), 1400);
+  const boss = Array.from({ length: 200 }, () => rating("hard"));
+  assert.ok(boss.every((r) => r >= 1900 && r <= 2000), "within the spread");
+  assert.ok(new Set(boss).size > 20, "and it varies");
+  const game = new Game({ id: "bot", timeControl: "3+0", engines: idle, bot: { color: "black", level: "hard" } });
+  assert.equal(game.player("black")!.rating, game.player("black")!.rating, "the same all game");
+});
+
 test("a rating reached in matched games unlocks its goo, and keeps it", () => {
   const store = new Store(":memory:");
   /** Returns Black's finds. */
@@ -600,7 +638,7 @@ test("a loss on time says how the board stood, and only once the game is over", 
 });
 
 test("malformed messages are rejected", async () => {
-  for (const raw of ["", "null", "[]", "{}", '{"t":"constructor"}', '{"t":"create","timeControl":"toString"}', '{"t":"hello","token":"bot"}', '{"t":"move","uci":1,"ply":1}', '{"t":"emote","id":"toString"}', '{"t":"wear","slot":"hat","id":"nope"}', '{"t":"story","mission":"nope"}', '{"t":"solve","mission":"cube","moves":["toolong"]}']) {
+  for (const raw of ["", "null", "[]", "{}", '{"t":"constructor"}', '{"t":"create","timeControl":"toString"}', '{"t":"hello","token":"bot"}', '{"t":"move","uci":1,"ply":1}', '{"t":"emote","id":"toString"}', '{"t":"wear","slot":"hat","id":"nope"}', '{"t":"look","kind":"toString","id":"wood"}', '{"t":"look","kind":"board","id":"nope"}', '{"t":"look","kind":"__proto__","id":"wood"}', '{"t":"story","mission":"nope"}', '{"t":"solve","mission":"cube","moves":["toolong"]}']) {
     assert.equal(parseMessage(raw), null, raw);
   }
   const socket = new WebSocket(url);

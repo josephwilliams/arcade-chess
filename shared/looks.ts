@@ -51,4 +51,4 @@ export const LOOK_CHOICES: Record<LookKind, readonly Choice[]> = { board: BOARDS
 export const MEMBERS_ONLY: Record<LookKind, boolean> = { board: true, pieces: false, tint: true };
 
 export const isLook = (kind: unknown, id: unknown): kind is LookKind =>
-  typeof kind === "string" && kind in LOOK_CHOICES && LOOK_CHOICES[kind as LookKind].some((choice) => choice.id === id);
+  typeof kind === "string" && Object.hasOwn(LOOK_CHOICES, kind) && LOOK_CHOICES[kind as LookKind].some((choice) => choice.id === id);

@@ -70,3 +70,26 @@ export function rankOf(rating: number): Rank {
   const progress = rank.to === null ? 1 : Math.max(0, Math.min(1, (rating - bottom) / (rank.to - bottom)));
   return { ...rank, progress };
 }
+
+/** The place a top-100 Arcade Legend carries, or null for everyone else. */
+export const numberedPlace = (rank: Pick<Rank, "tier">, place?: number) => (rank.tier.id === "legend" && place && place <= NUMBERED ? place : null);
+
+/** A rank's name, with a top-100 Legend's place after it. */
+export const rankLabel = (rank: Rank, place?: number) => (numberedPlace(rank, place) ? `${rank.name} #${place}` : rank.name);
+
+/** What's left to climb, in words. */
+export const toNext = (rank: Rank, rating: number) => (rank.to === null ? "The top of the ladder" : `${rank.to - rating} to ${RANKS[rank.level + 1].name}`);
+
+/**
+ * The after-game bar, step by step: the rank shown and how full its bar is. Crossing into another rank, it runs to the
+ * end, the rank swaps with the bar at the other end, then it carries on.
+ */
+export function progressSteps(before: number, after: number): { rank: Rank; progress: number }[] {
+  const from = rankOf(before);
+  const to = rankOf(after);
+  const moved = to.level - from.level;
+  const steps = [{ rank: from, progress: from.progress }];
+  if (moved) steps.push({ rank: from, progress: moved > 0 ? 1 : 0 }, { rank: to, progress: moved > 0 ? 0 : 1 });
+  steps.push({ rank: to, progress: to.progress });
+  return steps;
+}

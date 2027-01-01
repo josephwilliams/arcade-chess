@@ -5,7 +5,7 @@ type Taunts = Battle["taunts"];
 type Moment = keyof Taunts;
 
 /** What the ordinary bots say. Bosses bring their own lines. */
-const BOTS: Record<string, Record<Moment, string[]>> = {
+export const BOTS: Record<string, Record<Moment, string[]>> = {
   Rookie: {
     start: ["First game! Be gentle.", "Which one is the horse again?", "I read half a chess book. The first half."],
     ouch: ["Oh no, I was using that!", "Is there an undo button? There's an undo button, right?", "Owie."],

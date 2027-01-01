@@ -1261,7 +1261,8 @@ const STEEL = "#c9d3e6";
 const WOOD = "#9a5a2c";
 const GOLD = "#ffc928";
 /** Held in the right hand, or worn on the left arm for the shield. They bob with the goo. */
-const WEAPONS: Record<string, (g: Pen, t: number) => void> = {
+/** How each weapon is drawn, held beside the goo. */
+export const WEAPON_DRAWINGS: Record<string, (g: Pen, t: number) => void> = {
   shield(g, t) {
     const y = 38 + round(sin(t * 2));
     const face = g.shape(tone("#2f62ff"), (m) => m.poly([[-3, y], [14, y], [14, y + 12], [5.5, y + 21], [-3, y + 12]]), { depth: 2 });
@@ -1343,7 +1344,7 @@ export function drawGoo(ctx: CanvasRenderingContext2D, look: Look, tick: number,
   const piece = (look.piece && look.piece in PIECES ? look.piece : "pawn") as Piece;
   const head = draw(g, { t, k, shut: mood === "sleep" || mood === "laugh", hatted: Boolean(hat), piece }, [dancing && dance === "disco" ? HUES[(tick >> 1) % HUES.length] : main, ...others]);
   if (hat) HATS[hat]?.(g, head, t);
-  if (look.weapon) WEAPONS[look.weapon]?.(g, t);
+  if (look.weapon) WEAPON_DRAWINGS[look.weapon]?.(g, t);
 
   const { eyes: [left, right, eyeY] } = head;
   if (mood === "cry") for (const [x, d] of [[left, -1], [right, 1]]) for (let i = 0; i < 3; i++) {

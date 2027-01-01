@@ -67,3 +67,16 @@ test("nods are clean and banners stay short", () => {
   assert.equal(openingNod("Petrov's Defense: Stafford Gambit"), "stafford");
   assert.equal(openingNod("Sicilian Defense"), null);
 });
+
+test("each bot has its own lines for every moment, clean and profane", async () => {
+  const { BOTS } = await import("./chatter");
+  const { PROFANE_BOTS } = await import("./profanity");
+  const { BOT_PLAYERS } = await import("../shared/tuning");
+  const names = Object.values(BOT_PLAYERS).map(({ name }) => name).sort();
+  assert.deepEqual(Object.keys(BOTS).sort(), names);
+  assert.deepEqual(Object.keys(PROFANE_BOTS).sort(), names);
+  for (const lines of [...Object.values(BOTS), ...Object.values(PROFANE_BOTS)]) {
+    assert.deepEqual(Object.keys(lines).sort(), ["capture", "gloat", "lost", "ouch", "start", "won"]);
+    for (const said of Object.values(lines)) assert.ok(said.length >= 2 && said.every((line) => line.trim().length > 0));
+  }
+});

@@ -2,14 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { emblem } from "@/lib/emblems";
-import { NUMBERED, RANKS, rankOf, type Rank } from "@/shared/ranks";
-
-/** The world's top 100 Arcade Legends carry their place. */
-const numbered = (rank: Pick<Rank, "tier">, place?: number) => (rank.tier.id === "legend" && place && place <= NUMBERED ? place : null);
+import { numberedPlace, progressSteps, RANKS, rankLabel, rankOf, toNext, type Rank } from "@/shared/ranks";
 
 /** A rank's pixel emblem. Its name is said beside it, so the picture itself is decoration. */
 export function RankEmblem({ rank, size = 48, place }: { rank: Pick<Rank, "tier" | "division">; size?: number; place?: number }) {
-  const number = numbered(rank, place);
+  const number = numberedPlace(rank, place);
   return (
     <svg className="rank-emblem" data-tier={rank.tier.id} viewBox="0 0 16 20" width={size} height={(size * 20) / 16} shapeRendering="crispEdges" aria-hidden>
       {emblem(rank).map(({ fill, d }, i) => (
@@ -25,22 +22,16 @@ export function RankEmblem({ rank, size = 48, place }: { rank: Pick<Rank, "tier"
   );
 }
 
-/** A rank's name, with a top-100 Legend's place after it. */
-const nameOf = (rank: Rank, place?: number) => (numbered(rank, place) ? `${rank.name} #${place}` : rank.name);
-
 /** A rank in a line of text: a small emblem and its name. */
 export function RankName({ rating, place }: { rating: number; place?: number }) {
   const rank = rankOf(rating);
   return (
-    <span className="rank-name" title={`${nameOf(rank, place)}, rating ${rating}`}>
+    <span className="rank-name" title={`${rankLabel(rank, place)}, rating ${rating}`}>
       <RankEmblem rank={rank} size={14} />
-      {nameOf(rank, place)}
+      {rankLabel(rank, place)}
     </span>
   );
 }
-
-/** What's left to climb, in words. */
-const toNext = (rank: Rank, rating: number) => (rank.to === null ? "The top of the ladder" : `${rank.to - rating} to ${RANKS[rank.level + 1].name}`);
 
 /** A rank with its bar: how far through it, and what's next. */
 export function RankCard({ rating, label, size = 56, place }: { rating: number; label: string; size?: number; place?: number }) {
@@ -50,7 +41,7 @@ export function RankCard({ rating, label, size = 56, place }: { rating: number; 
       <RankEmblem rank={rank} size={size} place={place} />
       <div>
         <small>{label}</small>
-        <strong>{nameOf(rank, place)}</strong>
+        <strong>{rankLabel(rank, place)}</strong>
         <RankBar progress={rank.progress} />
         <small>{toNext(rank, rating)}</small>
       </div>
@@ -74,13 +65,9 @@ const FILL_MS = 900;
  * the end, the emblem swaps, and it carries on from the other end.
  */
 export function RankProgress({ before, after }: { before: number; after: number }) {
-  const from = rankOf(before);
-  const to = rankOf(after);
-  const moved = to.level - from.level;
-  // Each step: the rank shown and how full its bar is.
-  const steps: { rank: Rank; progress: number }[] = [{ rank: from, progress: from.progress }];
-  if (moved) steps.push({ rank: from, progress: moved > 0 ? 1 : 0 }, { rank: to, progress: moved > 0 ? 0 : 1 });
-  steps.push({ rank: to, progress: to.progress });
+  const steps = progressSteps(before, after);
+  const to = steps.at(-1)!.rank;
+  const moved = to.level - steps[0].rank.level;
   const [step, setStep] = useState(0);
 
   useEffect(() => {
