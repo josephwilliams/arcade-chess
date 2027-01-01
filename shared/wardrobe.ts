@@ -44,7 +44,7 @@ export const DANCES: Item[] = [
   { id: "levitate", name: "The Levitation", badge: "story:smother", how: "Story: Take Its Breath Away" },
 ];
 
-/** Ratings in matched games that unlock a goo, for good. */
+/** Ratings in games against people that unlock a goo, for good. */
 const RANKS = [
   ["gum", "Gum", 1300],
   ["drool", "Drool", 1500],

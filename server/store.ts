@@ -195,7 +195,7 @@ export class Store {
 
   games = (token: string) => this.row(token).games;
 
-  /** Matched games have a rating for each time control, apart from the one for friends and bots. */
+  /** Games against people have a rating for each time control, apart from the one for bots. */
   standing(token: string, timeControl: TimeControlId): Standing {
     return this.ranked(token)[timeControl] ?? { rating: START_RATING, games: 0, wins: 0 };
   }
@@ -267,7 +267,7 @@ export class Store {
     this.prepare(`UPDATE players SET ${{ board: "board", pieces: "pieces", tint: "tint" }[kind]} = ? WHERE id = ?`).run(id, key(token));
   }
 
-  /** `ladder` is the time control of a matched game, whose own rating moves instead of the general one. */
+  /** `ladder` is the time control of a game against a person, whose own rating moves instead of the general one. */
   recordGame(token: string, change: number, won: boolean, ladder?: TimeControlId): RatingChange {
     const row = this.row(token);
     const streak = won ? row.streak + 1 : 0;

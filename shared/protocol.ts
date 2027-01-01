@@ -94,7 +94,7 @@ export interface PlayerInfo {
   place?: number;
 }
 
-/** How a player is doing in matched games at one time control. */
+/** How a player is doing in games against people at one time control. */
 export interface Standing {
   rating: number;
   games: number;

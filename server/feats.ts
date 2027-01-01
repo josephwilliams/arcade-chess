@@ -439,8 +439,8 @@ export const STREAK_BADGES: Record<number, Feat> = {
   5: extra("Streaks", "unstoppable", "Unstoppable", "Win five games in a row"),
   10: extra("Streaks", "gone-nuclear", "Gone nuclear", "Win ten games in a row"),
 };
-/** For matched games. Each comes with a goo. */
-export const RANK_BADGES = RANK_GOOS.map(({ name, rating, badge }) => ({ ...extra("Ratings", badge, `${name} unlocked`, `Reach ${rating} in matched games`), rating }));
+/** For games against people. Each comes with a goo. */
+export const RANK_BADGES = RANK_GOOS.map(({ name, rating, badge }) => ({ ...extra("Ratings", badge, `${name} unlocked`, `Reach ${rating} against people`), rating }));
 export const DARE_STREAK_BADGES: Record<number, Feat> = {
   2: extra("Streaks", "double-dare", "Double dare", "Do the daily dare two days running"),
   ...Object.fromEntries(DARE_RUNS.map(({ days, badge, title }) => [days, extra("Streaks", badge, title, dareRunHow(days))])),

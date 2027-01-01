@@ -23,7 +23,7 @@ Bots: ${bots.map(({ name, level, rating }) => `${name} (${level}, rated ${rating
 
 - [Play](${SITE_URL}/): find an opponent, invite a friend with a link, or play a bot
 - [Story mode](${SITE_URL}/story): boss battles and pawn puzzles against an alien invasion
-- [Leaderboard](${SITE_URL}/leaderboard): the top 100 at each time control, from matched games
+- [Leaderboard](${SITE_URL}/leaderboard): the top 100 at each time control, from games against people
 - [Your bot and badges](${SITE_URL}/profile): all ${badges.length} badges and ${openings.size} opening families, with how to earn each
 - [Credits and source code](${SITE_URL}/credits): licences, and the source of the running version (AGPL-3.0-or-later)
 

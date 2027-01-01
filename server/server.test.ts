@@ -634,7 +634,7 @@ test("Rookie and Pro keep their ratings; Boss rolls one between 1900 and 2000 ea
   assert.equal(game.player("black")!.rating, game.player("black")!.rating, "the same all game");
 });
 
-test("a rating reached in matched games unlocks its goo, and keeps it", () => {
+test("a rating reached against people unlocks its goo, and keeps it", () => {
   const store = new Store(":memory:");
   /** Returns Black's finds. */
   const play = (line: string, open: boolean) => {
@@ -651,8 +651,7 @@ test("a rating reached in matched games unlocks its goo, and keeps it", () => {
   };
   const [win, lose] = ["f2f3 e7e5 g2g4 d8h4", "e2e4 f7f6 d2d4 g7g5 d1h5"];
   store.recordGame(A, 1299 - START_RATING, true, "3+0"); // 1299
-  assert.deepEqual(play(win, false), []);
-  assert.deepEqual(play(win, true), ["rank:1300"]);
+  assert.deepEqual(play(win, false), ["rank:1300"], "an invite game counts too");
   assert.deepEqual(play(lose, true), []);
   assert.ok(store.standing(A, "3+0").rating < 1300);
   assert.deepEqual(play(win, true), []);
@@ -779,14 +778,16 @@ test("finds are announced to both players, saved for the finder, and new only on
   assert.deepEqual((await black.next("profile")).profile.found, { "opening:Sicilian Defense": 1 });
 });
 
-test("ratings move after people's games and after bot games without takebacks", async () => {
+test("people's games move their clock's rating, invites included; bot games without takebacks move the general one", async () => {
   const { white, black } = await newGame();
   await play({ white, black }, "f2f3 e7e5 g2g4 d8h4");
   const { ratings } = await white.next("end");
   assert.deepEqual(ratings, { white: { rating: START_RATING - FIRST_SWING, change: -FIRST_SWING, streak: 0 }, black: { rating: START_RATING + FIRST_SWING, change: FIRST_SWING, streak: 1 } });
   black.send({ t: "reroll", what: "bot" });
   const { profile } = await black.next("profile");
-  assert.deepEqual([profile.rating, profile.games, profile.wins], [START_RATING + FIRST_SWING, 1, 1]);
+  assert.deepEqual([profile.rating, profile.games, profile.wins], [START_RATING, 1, 1], "the general rating is for bots");
+  const { rating, games, wins } = profile.ranked["3+0"]!;
+  assert.deepEqual([rating, games, wins], [START_RATING + FIRST_SWING, 1, 1]);
   assert.ok(profile.found["fool-s-mate"]);
 
   for (const takeback of [false, true]) {

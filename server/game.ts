@@ -485,7 +485,8 @@ export class Game {
     return { white: rateOne("white"), black: rateOne("black") };
   }
 
-  private ladder = () => (this.options.open ? this.options.timeControl : undefined);
+  /** Games between people, matched or by invite, count on their clock's rating; bot games on the general one. */
+  private ladder = () => (this.bot === null ? this.options.timeControl : undefined);
   /** Only between members: a guest's game counts for neither side. Bots don't need to sign in. */
   private rated = () => !this.tookBack && !this.options.mission && COLORS.every((color) => this.bot === color || isMember(this.seats[color]));
 
