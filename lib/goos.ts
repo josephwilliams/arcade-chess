@@ -1,5 +1,6 @@
 import { ABOVE, abs, ceil, cos, floor, FRAME, INK, max, min, mix, noise, pack, Pen, PI, round, sin, tone, type Mask, type Point } from "./pen";
-import { DANCE_POSES, robotBody, streakColor, type Look, type Mood } from "./pixelbot";
+import { OCTOPUS_SKIN } from "./octopus";
+import { DANCE_POSES, streakColor, type Look, type Mood } from "./pixelbot";
 
 /** Where hats and tears go. */
 interface Head {
@@ -1256,10 +1257,77 @@ const HATS: Record<string, (g: Pen, head: Head, t: number) => void> = {
   },
 };
 
-/** What a player's goo is mostly made of, so what it splatters. Robots have no goo, so their body colour. */
+const STEEL = "#c9d3e6";
+const WOOD = "#9a5a2c";
+const GOLD = "#ffc928";
+/** Held in the right hand, or worn on the left arm for the shield. They bob with the goo. */
+const WEAPONS: Record<string, (g: Pen, t: number) => void> = {
+  shield(g, t) {
+    const y = 38 + round(sin(t * 2));
+    const face = g.shape(tone("#2f62ff"), (m) => m.poly([[-3, y], [14, y], [14, y + 12], [5.5, y + 21], [-3, y + 12]]), { depth: 2 });
+    g.inside(face, GOLD, (m) => {
+      m.rect(4, y + 2, 3, 15);
+      m.rect(-1, y + 7, 13, 3);
+    });
+  },
+  sword(g, t) {
+    const y = round(sin(t * 2));
+    g.shape(tone(STEEL), (m) => m.poly([[68, 48 + y], [68, 14 + y], [70, 10 + y], [72, 14 + y], [72, 48 + y]]), { depth: 1, lit: 2 });
+    g.shape(tone(GOLD), (m) => m.rect(63, 48 + y, 14, 3), { depth: 1 });
+    g.shape(tone(WOOD), (m) => m.rect(69, 51 + y, 2, 8), { depth: 1 });
+    g.shape(tone(GOLD), (m) => m.oval(70, 60 + y, 2, 2), { depth: 1 });
+  },
+  axe(g, t) {
+    const y = round(sin(t * 2));
+    g.shape(tone(WOOD), (m) => m.limb([[68, 64 + y], [69, 16 + y]], 1.3), { depth: 1 });
+    g.shape(tone(STEEL), (m) => m.poly([[69, 18 + y], [76, 12 + y], [79, 24 + y], [76, 36 + y], [69, 30 + y]]), { depth: 2, lit: 2 });
+    g.shape(tone(STEEL), (m) => m.poly([[69, 20 + y], [63, 17 + y], [63, 29 + y], [69, 27 + y]]), { depth: 1 });
+  },
+  hammer(g, t) {
+    const y = round(sin(t * 2));
+    g.shape(tone(WOOD), (m) => m.limb([[69, 64 + y], [69, 24 + y]], 1.3), { depth: 1 });
+    const head = g.shape(tone("#8a93a8"), (m) => m.rect(60, 12 + y, 19, 12), { depth: 2, lit: 2 });
+    g.inside(head, GOLD, (m) => m.rect(60, 17 + y, 19, 2));
+  },
+  trident(g, t) {
+    const y = round(sin(t * 2));
+    g.shape(tone(GOLD), (m) => {
+      m.limb([[70, 64 + y], [70, 18 + y]], 1.2);
+      m.rect(63, 16 + y, 15, 3);
+      for (const [x, top] of [[63, 7], [69, 3], [76, 7]]) m.rect(x, top + y, 2, 12 - (top - 3));
+    }, { depth: 1, lit: 2 });
+  },
+  bow(g, t) {
+    const y = round(sin(t * 2));
+    g.shape(["#ffffff", "#f4f1ff", "#c9c3e6"], (m) => m.rect(70, 13 + y, 1, 50), { depth: 0, line: false });
+    g.shape(tone(WOOD), (m) => m.limb([[70, 12 + y], [75, 22 + y], [77, 38 + y], [75, 54 + y], [70, 63 + y]], 1.5), { depth: 1 });
+    g.shape(tone(GOLD), (m) => m.rect(75, 36 + y, 3, 5), { depth: 1 });
+  },
+  mace(g, t) {
+    const y = round(sin(t * 2));
+    g.shape(tone(WOOD), (m) => m.limb([[69, 64 + y], [69, 30 + y]], 1.3), { depth: 1 });
+    g.shape(tone("#8a93a8"), (m) => {
+      m.oval(69, 22 + y, 7, 7);
+      for (const [dx, dy] of [[0, -9], [9, 0], [-9, 0], [6, -6], [-6, -6], [6, 6], [-6, 6]]) m.rect(68 + dx, 21 + dy + y, 2, 2);
+    }, { depth: 2, lit: 2 });
+  },
+  scythe(g, t) {
+    const y = round(sin(t * 2));
+    g.shape(tone("#5b4a3a"), (m) => m.limb([[71, 64 + y], [69, 8 + y]], 1.2), { depth: 1 });
+    g.shape(tone(STEEL), (m) => m.poly([[69, 8 + y], [56, 9 + y], [46, 14 + y], [40, 21 + y], [50, 16 + y], [60, 13 + y], [69, 13 + y]]), { depth: 2, lit: 2 });
+  },
+  staff(g, t) {
+    const y = round(sin(t * 2));
+    g.shape(tone(WOOD), (m) => m.limb([[70, 64 + y], [70, 16 + y], [67, 11 + y]], 1.3), { depth: 1 });
+    g.shape(tone(HUES[floor(t * 2) % HUES.length]), (m) => m.oval(70, 9 + y, 4, 4), { depth: 2, lit: 2 });
+    if (sin(t * 5) > 0.3) g.dot("#ffffff", 75, 4 + y);
+  },
+};
+
+/** What a player's goo is mostly made of, so what it splatters. Bots have no goo: they're the octopus. */
 export function gooColor({ bot, goo: id }: Pick<Look, "bot" | "goo">): string {
   const kind = id ? GOOS[id] : undefined;
-  return kind ? kind.skins[bot % kind.skins.length][0] : robotBody(bot);
+  return kind ? kind.skins[bot % kind.skins.length][0] : OCTOPUS_SKIN;
 }
 
 /** Draws one frame: all of it at `FRAME` pixels square, or a close-up of the head for anything smaller. */
@@ -1275,6 +1343,7 @@ export function drawGoo(ctx: CanvasRenderingContext2D, look: Look, tick: number,
   const piece = (look.piece && look.piece in PIECES ? look.piece : "pawn") as Piece;
   const head = draw(g, { t, k, shut: mood === "sleep" || mood === "laugh", hatted: Boolean(hat), piece }, [dancing && dance === "disco" ? HUES[(tick >> 1) % HUES.length] : main, ...others]);
   if (hat) HATS[hat]?.(g, head, t);
+  if (look.weapon) WEAPONS[look.weapon]?.(g, t);
 
   const { eyes: [left, right, eyeY] } = head;
   if (mood === "cry") for (const [x, d] of [[left, -1], [right, 1]]) for (let i = 0; i < 3; i++) {

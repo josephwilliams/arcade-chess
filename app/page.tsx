@@ -31,11 +31,14 @@ export default function Home() {
   return (
     <main className="lobby">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
-      <div className="hero">
-        <Octopus />
-        <ElectricTitle />
-      </div>
-      <LobbyPanel>
+      <LobbyPanel
+        hero={
+          <div className="hero">
+            <Octopus />
+            <ElectricTitle />
+          </div>
+        }
+      >
         <Blurb icon="Checks" color="#1f9bff" title="Live wire">Always know who’s winning.</Blurb>
         <Blurb icon="holy-hell" color="#ff9d00" title="Blunders">You’ll know when they happen.</Blurb>
         <Blurb icon="Checkmates" color="#ff3b30" title="Fatality">Checkmate, with explosions.</Blurb>

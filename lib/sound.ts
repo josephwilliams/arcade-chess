@@ -234,6 +234,13 @@ export const SOUNDS = {
     for (let i = 0; i < 5; i++) pew(out, at + i * 0.04, 0.3, 1_400 + i * 450);
   },
   ready: (out, at, note) => [0, 1, 2, 3].forEach((index, i) => pluck(out, at + i * 0.09, note(index), i === 3 ? 0.45 : 0.18)),
+  // Two soft low notes: 30 seconds left.
+  hurry: (out, at) => {
+    tone(out, { at, seconds: 0.12, volume: 0.12, from: 330, wave: 0.5, hold: 0.8 });
+    tone(out, { at: at + 0.16, seconds: 0.16, volume: 0.12, from: 247, wave: 0.5, hold: 0.8 });
+  },
+  // A quiet low tick, every second of the last ten.
+  tick: (out, at) => tone(out, { at, seconds: 0.04, volume: 0.09, from: 220, to: 180, wave: 0.5, hold: 0.5 }),
   lowTime: (out, at) => {
     for (let i = 0; i < 3; i++) tone(out, { at: at + i * 0.13, seconds: 0.08, volume: 0.16, from: 440, wave: 0.5, hold: 0.8 });
   },

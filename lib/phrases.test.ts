@@ -42,7 +42,7 @@ const sample = () =>
     endingFor({ winner: "white", reason: i % 2 ? "resign" : "timeout" }, i % 3 ? "white" : "black"),
     endingFor({ winner: null, reason: "stalemate" }, null),
     comboWord(2 + (i % 12)),
-    ...["Tin Can", "Circuit Breaker", "The Mainframe"].map((bot) => lineFor(null, bot, (["start", "ouch", "gloat", "capture", "won", "lost"] as const)[i % 6])),
+    ...["Rookie", "Pro", "Boss"].map((bot) => lineFor(null, bot, (["start", "ouch", "gloat", "capture", "won", "lost"] as const)[i % 6])),
   ]).flat().filter((line) => line !== null);
 
 test("call-outs speak to whoever is looking, vary, and never repeat straight away", checkCallOuts);

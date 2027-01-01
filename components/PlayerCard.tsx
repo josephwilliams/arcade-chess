@@ -7,6 +7,7 @@ import type { Material } from "@/shared/pieces";
 import { Clock } from "./Clock";
 import { PixelBot } from "./PixelBot";
 import { PixelEmoji } from "./PixelEmoji";
+import { RankName } from "./RankEmblem";
 
 export interface Bubble {
   key: number;
@@ -69,10 +70,7 @@ export function PlayerCard({ color, first, isYou, player, mood, clockMs, running
         <strong>{player?.name ?? "Waiting…"}</strong>
         <span>
           <b>{first ? "1P" : "2P"}</b> {isYou && "You "}
-          {rating?.rating ?? player?.rating}
-          {rating && rating.change !== 0 && (
-            <b className={rating.change > 0 ? "up" : "down"}> {rating.change > 0 ? `+${rating.change}` : rating.change}</b>
-          )}
+          {player && <RankName rating={rating?.rating ?? player.rating} place={player.place} />}
           {score !== null && <b> Won {score}</b>}
         </span>
         {blunders ? (

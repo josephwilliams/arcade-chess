@@ -4,7 +4,7 @@ import { makeSanAndPlay, makeSanVariation } from "chessops/san";
 import { parseUci } from "chessops/util";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { finalScore, isBlunder, LINES_SHOWN, scoreText, winningChance, type Score } from "@/lib/analysis";
+import { finalScore, LINES_SHOWN, markOf, scoreText, winningChance, type Mark, type Score } from "@/lib/analysis";
 import type { Study } from "@/lib/study";
 import { positionAfter, startPosition, type Line } from "@/shared/chess";
 import type { Color } from "@/shared/protocol";
@@ -12,6 +12,7 @@ import { lichessUrl } from "@/shared/replay";
 import { Board, type BoardHandle } from "./Board";
 import { PixelBot } from "./PixelBot";
 import { useEngine, useScores } from "./useEngine";
+import { RankName } from "./RankEmblem";
 
 const other = (color: Color): Color => (color === "white" ? "black" : "white");
 const moverOf = (ply: number): Color => (ply % 2 ? "white" : "black");
@@ -56,8 +57,8 @@ export function Analysis({ study }: { study: Study }) {
   }, [moves]);
 
   useEffect(() => board.current?.show(line.moves, true), [line]);
-  const best = fresh?.lines[0].moves[0] ?? null;
-  useEffect(() => board.current?.point(best), [best, line]);
+  const ideas = fresh?.lines.map(({ moves }) => moves[0]).join(" ") ?? "";
+  useEffect(() => board.current?.point(ideas ? ideas.split(" ") : []), [ideas, line]);
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
@@ -74,10 +75,24 @@ export function Analysis({ study }: { study: Study }) {
   const score = over ? finalScore(pos) : (fresh?.lines[0].score ?? (left === null || ply <= left ? scores[ply] : undefined));
   // Until there's a verdict on this position, the bar stays where it was.
   const share = (winningChance(score ?? report?.lines[0].score ?? { pawns: 0, mate: null }) + 1) / 2;
-  const blunders = useMemo(
-    () => new Set(scores.flatMap((after, i) => (i > 0 && isBlunder(scores[i - 1], after, moverOf(i)) ? [i] : []))),
-    [scores],
-  );
+  const marks = useMemo(() => {
+    const all = new Map<number, Mark>();
+    scores.forEach((after, i) => {
+      const mark = i > 0 && markOf(scores[i - 1], after, moverOf(i));
+      if (mark) all.set(i, mark);
+    });
+    return all;
+  }, [scores]);
+  const blunders = useMemo(() => new Set([...marks].flatMap(([ply, { mark }]) => (mark === "??" ? [ply] : []))), [marks]);
+  // The mark for the move just played sits on the square it went to, when it's a move of the game.
+  const shown = ply > 0 && (left === null || ply <= left) ? marks.get(ply) : undefined;
+  const markAt = (() => {
+    if (!shown) return null;
+    const to = path[ply - 1].slice(2, 4);
+    const [file, rank] = [to.charCodeAt(0) - 97, Number(to[1]) - 1];
+    const [x, y] = view === "white" ? [file, 7 - rank] : [7 - file, rank];
+    return { left: `${x * 12.5}%`, top: `${y * 12.5}%` };
+  })();
   const suggestions = useMemo(
     () => fresh?.lines.map(({ score, moves }) => ({
       first: moves[0],
@@ -94,7 +109,7 @@ export function Analysis({ study }: { study: Study }) {
       <section className={`strip ${color} ${color === view ? "bottom" : "top"}`}>
         <PixelBot {...look} mood={winner === color ? "dance" : winner ? "cry" : "float"} />
         <strong>{name}</strong>
-        <span>{rating}</span>
+        {rating !== undefined && <RankName rating={rating} />}
         {count > 0 && <b>{count === 1 ? "1 blunder" : `${count} blunders`}</b>}
       </section>
     );
@@ -107,6 +122,7 @@ export function Analysis({ study }: { study: Study }) {
       <div className={`eval-bar ${on ? "" : "off"}`} style={{ "--share": share } as CSSProperties} aria-hidden><i /></div>
       <div className="stage">
         <Board ref={board} orientation={view} start={start} bothSides onMove={play} />
+        {shown && markAt && <b className="move-mark" data-mark={shown.mark} style={markAt} aria-label={shown.name}>{shown.mark}</b>}
       </div>
       {strip(view)}
       <div className="steps">
@@ -135,7 +151,7 @@ export function Analysis({ study }: { study: Study }) {
         </ol>
       </section>
       <Graph scores={scores} count={moves.length + 1} at={left === null ? ply : Math.min(ply, left)} blunders={blunders} onPick={goTo} />
-      <MoveList game={game} path={path} left={left} ply={ply} blunders={blunders} onGame={goTo} onOwn={(ply) => setPlace({ path, ply })} onDrop={(ply) => setPlace({ path: moves, ply })}>
+      <MoveList game={game} path={path} left={left} ply={ply} marks={marks} onGame={goTo} onOwn={(ply) => setPlace({ path, ply })} onDrop={(ply) => setPlace({ path: moves, ply })}>
         <li className="ending">
           <strong>{ending}</strong>
           {played && <span>{played}</span>}
@@ -154,7 +170,7 @@ interface MoveListProps {
   path: string[];
   left: number | null;
   ply: number;
-  blunders: Set<number>;
+  marks: Map<number, Mark>;
   onGame(ply: number): void;
   onOwn(ply: number): void;
   /** Forgets the visitor's own moves. */
@@ -163,7 +179,7 @@ interface MoveListProps {
 }
 
 /** The game's moves, with the visitor's own in a row of their own where they left it. */
-function MoveList({ game, path, left, ply, blunders, onGame, onOwn, onDrop, children }: MoveListProps) {
+function MoveList({ game, path, left, ply, marks, onGame, onOwn, onDrop, children }: MoveListProps) {
   const list = useRef<HTMLOListElement>(null);
   const sans = useMemo(() => sansOf(game), [game]);
   const own = useMemo(() => (left === null ? [] : sansOf({ start: game.start, moves: path }).slice(left)), [game, path, left]);
@@ -181,10 +197,11 @@ function MoveList({ game, path, left, ply, blunders, onGame, onOwn, onDrop, chil
 
   const move = (at: number) => {
     const current = at === ply && (left === null || at <= left);
+    const mark = marks.get(at);
     return (
-      <button key={at} className={blunders.has(at) ? "blundered" : ""} aria-current={current || undefined} onClick={() => onGame(at)}>
+      <button key={at} data-mark={mark?.mark} aria-current={current || undefined} onClick={() => onGame(at)}>
         {sans[at - 1]}
-        {blunders.has(at) && <b aria-label="Blunder">??</b>}
+        {mark && <b aria-label={mark.name}>{mark.mark}</b>}
       </button>
     );
   };

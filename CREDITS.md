@@ -7,6 +7,7 @@ Arcade Chess is licensed under AGPL-3.0-or-later (see `LICENSE`). It is not affi
 | Board (`@lichess-org/chessground`) | [Lichess](https://github.com/lichess-org/chessground) | GPL-3.0-or-later |
 | Chess rules (`chessops`) | [Niklas Fiekas](https://github.com/niklasf/chessops) | GPL-3.0-or-later |
 | `public/piece/*.svg` | therealqtpi, from lila [`public/piece/pixel`](https://github.com/lichess-org/lila/tree/master/public/piece/pixel) | AGPL-3.0-or-later |
+| `public/piece/crisp/*.svg` | Colin M.L. Burnett (cburnett), from chessground's `chessground.cburnett.css` | GPL-2.0-or-later |
 | Opening names ([chess-openings](https://github.com/lichess-org/chess-openings)) | Lichess | CC0-1.0 |
 | Engine (run as a separate process) | [Stockfish 19](https://stockfishchess.org) | GPL-3.0 |
 | Engine in the browser (`public/engine/`, unmodified from npm `stockfish@19.0.2`) | [Stockfish.js](https://github.com/nmrugg/stockfish.js) by Nathan Rugg | GPL-3.0 |

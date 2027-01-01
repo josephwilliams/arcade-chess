@@ -46,11 +46,22 @@ export function scoreText({ pawns, mate }: Score): string {
 /** From -1, Black is winning, to 1, White is. Lichess's formula, from real games. */
 export const winningChance = ({ pawns }: Score) => 2 / (1 + Math.exp(-0.368208 * pawns)) - 1;
 
-/** Lichess's bar for a blunder. A slip when the game is long won or lost isn't one. */
-export function isBlunder(before: Score, after: Score, mover: Color): boolean {
+/** What a move gets marked, worst first, by how much of its side's winning chance it gave away: Lichess's bars. */
+export const MARKS = [
+  { mark: "??", lost: 0.3, name: "Blunder" },
+  { mark: "?", lost: 0.2, name: "Mistake" },
+  { mark: "?!", lost: 0.1, name: "Not the best" },
+] as const;
+export type Mark = (typeof MARKS)[number];
+
+/** A slip when the game is long won or lost isn't one, because the winning chance barely moves. */
+export function markOf(before: Score, after: Score, mover: Color): Mark | null {
   const gained = winningChance(after) - winningChance(before);
-  return (mover === "white" ? -gained : gained) >= 0.3;
+  const lost = mover === "white" ? -gained : gained;
+  return MARKS.find((mark) => lost >= mark.lost) ?? null;
 }
+
+export const isBlunder = (before: Score, after: Score, mover: Color) => markOf(before, after, mover)?.mark === "??";
 
 interface Job {
   line: Line;

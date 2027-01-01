@@ -1,3 +1,4 @@
+import { isMember } from "../lib/pass";
 import type { Chess } from "chessops/chess";
 import { makeFen } from "chessops/fen";
 import { positionAfter, positionKey, STANDARD, tryPlay, type Line, type Start } from "../shared/chess";
@@ -31,7 +32,7 @@ import { eloChange } from "./elo";
 import { DARE_BADGES, DARE_STREAK_BADGES, FeatTracker, RANK_BADGES, STORY_BADGES, STREAK_BADGES, type Feat } from "./feats";
 import { openingAt, openingId, theoryGoesOn } from "./openings";
 import type { Store } from "./store";
-import { BOT_PLAYERS, FIRST_MOVE_MS, FX_DELAY_MS } from "./tuning";
+import { BOT_PLAYERS, BOT_SPREAD, FIRST_MOVE_MS, FX_DELAY_MS } from "./tuning";
 
 export interface GameEngines {
   analyse(line: Line, key: string, before: (Eval | null)[]): Promise<Eval | null>;
@@ -77,6 +78,8 @@ export class Game {
   readonly seats: Record<Color, string | null> = { white: null, black: null };
   readonly start: Start;
   readonly bot: Color | null;
+  /** The bot as it plays this game: its rating is rolled once, within its spread. */
+  private readonly botPlayer: PlayerInfo | null;
   status: GameState["status"] = "waiting";
   result: GameResult | null = null;
   score: Record<Color, number>;
@@ -105,6 +108,8 @@ export class Game {
     const { mission, bot, start = STANDARD, clock = TIME_CONTROLS[options.timeControl], score = { white: 0, black: 0 } } = options;
     this.start = start;
     this.bot = mission?.battle ? other(mission.battle.you) : (bot?.color ?? null);
+    const spread = bot ? BOT_SPREAD[bot.level] : 0;
+    this.botPlayer = bot ? { ...BOT_PLAYERS[bot.level], rating: BOT_PLAYERS[bot.level].rating + Math.round((Math.random() * 2 - 1) * spread) } : null;
     this.pos = positionAfter([], start);
     this.keys = [positionKey(this.pos)];
     this.feats = new FeatTracker(start);
@@ -117,6 +122,8 @@ export class Game {
   /** Returns the player's colour, taking a free seat if needed, or null if there's none: they can watch. */
   seat(token: string, preferred?: Color): Color | null {
     for (const color of COLORS) if (this.seats[color] === token) return color;
+    // A game against people is for members: a guest following an invite watches until they sign in.
+    if (this.bot === null && !isMember(token)) return null;
     const free = COLORS.filter((color) => !this.seats[color] && this.bot !== color);
     if (!free.length || this.status !== "waiting") return null;
     const color = preferred && free.includes(preferred) ? preferred : free[Math.floor(Math.random() * free.length)];
@@ -228,13 +235,13 @@ export class Game {
   }
 
   player(color: Color): PlayerInfo | null {
-    const { mission, bot, store } = this.options;
+    const { mission, store } = this.options;
     // Other You is drawn as whoever it's playing.
-    if (this.bot === color) return mission?.battle ? castInfo(mission.battle.boss, mission.battle.rating, this.player(color === "white" ? "black" : "white") ?? undefined) : BOT_PLAYERS[bot!.level];
+    if (this.bot === color) return mission?.battle ? castInfo(mission.battle.boss, mission.battle.rating, this.player(color === "white" ? "black" : "white") ?? undefined) : this.botPlayer!;
     const token = this.seats[color];
     if (!token || !store) return null;
     const ladder = this.ladder();
-    return ladder ? { ...store.player(token), rating: store.standing(token, ladder).rating } : store.player(token);
+    return ladder ? { ...store.player(token), rating: store.standing(token, ladder).rating, ...store.placeOf(token, ladder) } : store.player(token);
   }
 
   /** Both players, looked up once: the lobby asks far more often than they change. Only for games with two players. */
@@ -352,11 +359,13 @@ export class Game {
     const token = this.seats[side];
     const { store } = this.options;
     // Looked up once: which goo a badge unlocks depends on what was found before this move.
+    // Guests see what they found, but only members keep it.
+    const keeper = isMember(token) ? token : null;
     const find = () => {
-      const found = token && store ? store.found(token) : null;
+      const found = keeper && store ? store.found(keeper) : null;
       return items.map(({ id, name, group, big }): Find => {
         const goo = found ? gooFrom(id, found) : null;
-        return { id, name, group, big, isNew: (token && store?.award(token, id)) || false, goo };
+        return { id, name, group, big, isNew: (keeper && store?.award(keeper, id)) || false, goo };
       });
     };
     const finds = store ? store.together(find) : find();
@@ -432,6 +441,7 @@ export class Game {
     const { mission, bot, store, grudge } = this.options;
     const token = this.seats[color];
     const prizes: Feat[] = [];
+    if (token && !isMember(token)) return prizes;
     if (mission && token && result.winner === color) prizes.push(STORY_BADGES.find(({ id }) => id === `story:${mission.id}`)!);
     if (this.earnsBadges()) {
       prizes.push(...this.feats.finish(color, {
@@ -474,7 +484,8 @@ export class Game {
   }
 
   private ladder = () => (this.options.open ? this.options.timeControl : undefined);
-  private rated = () => !this.tookBack && !this.options.mission;
+  /** Only between members: a guest's game counts for neither side. Bots don't need to sign in. */
+  private rated = () => !this.tookBack && !this.options.mission && COLORS.every((color) => this.bot === color || isMember(this.seats[color]));
 
   private clocks(): Clocks {
     const { white, black } = this.remaining;

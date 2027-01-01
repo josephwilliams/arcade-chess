@@ -149,23 +149,23 @@ export const PROFANE: Phrasebook = {
 
 /** The same bots with the filter off. Story bosses keep their own lines. */
 export const PROFANE_BOTS = {
-  "Tin Can": {
-    start: ["Beep! Please don't kick my ass.", "I learned a new word today. It's shit!", "Which one is the damn horse again?"],
-    ouch: ["Oh shit, I needed that!", "My warranty doesn't cover this crap.", "Ow! Fuck! Beep!"],
+  Rookie: {
+    start: ["First game! Please don't kick my ass.", "I learned a new word today. It's shit!", "Which one is the damn horse again?"],
+    ouch: ["Oh shit, I was using that!", "Fuck, is there an undo button?", "Ow! Fuck!"],
     gloat: ["Holy shit, did I do good?", "I'm fucking helping!", "Wait, that shit worked?!"],
     capture: ["Mine now! Sorry! Not fucking sorry!", "Yoink, asshole. Is that how you say it?", "Nom. Damn."],
-    won: ["I FUCKING WON?! Somebody call my mom!", "Best damn day of my warranty!"],
-    lost: ["Good game! I feel like shit on the inside.", "The toaster kicks my ass too."],
+    won: ["I FUCKING WON?! Somebody screenshot that!", "Best damn day of my whole career!"],
+    lost: ["Good game! I feel like shit on the inside.", "Even my cat kicks my ass."],
   },
-  "Circuit Breaker": {
-    start: ["Let's see what the fuck trips first.", "I've got 1.21 gigawatts of don't give a shit.", "Bring snacks. This ass-kicking takes a while."],
-    ouch: ["Lucky fucking spark.", "That shit's going on your power bill.", "Okay. O-fucking-kay."],
-    gloat: ["Bzzt! Wrong, dumbass!", "You want to phone a friend? Shit, phone two.", "Damn, I felt that from here."],
-    capture: ["Disconnected, bitches.", "Cut the red wire? Hell yes.", "Snip. Fuck your bishop pair."],
-    won: ["Lights the fuck out.", "Somebody check the fuse. And your ass."],
-    lost: ["Fine. Who the fuck touched my switch?", "Rebooting. Don't go anywhere, asshole."],
+  Pro: {
+    start: ["Warm-up game. Don't take it personally, dumbass.", "Tournament later, so let's get this shit over with.", "Insert coin. Lose your fucking coin."],
+    ouch: ["Lucky fucking shot.", "Put that shit in your highlight reel.", "Okay. O-fucking-kay."],
+    gloat: ["Textbook, dumbass.", "Want a hint? Shit, want two?", "Damn, I felt that from here."],
+    capture: ["Thanks for the fucking donation.", "I'll take that, asshole.", "Snip. Fuck your bishop pair."],
+    won: ["GG. Easy as shit.", "That's going in my highlight reel, asshole."],
+    lost: ["Fine. Who the fuck bumped my hand?", "Lag. Fucking lag."],
   },
-  "The Mainframe": {
+  Boss: {
     start: ["I have already seen how this shit ends.", "Your opening has been forwarded to my dumbass folder.", "State your name for the fucking obituary."],
     ouch: ["Statistically, that shit had to happen once.", "Interesting. Wrong as fuck, but interesting.", "I let you have that, asshole."],
     gloat: ["I'd explain why that was shit, but we'd be here all night.", "That move will be studied. By very concerned fucking doctors.", "Oh, you MEANT to do that? Damn."],

@@ -1,3 +1,5 @@
+/* Clerk's sign-in screens sit above Tailwind's resets and below the site's own components. */
+@layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
 
 :root {
@@ -227,17 +229,23 @@
     }
   }
 
-  /* Lobby */
+  /* Lobby: tiles. One column on a phone, two on a tablet, four on a desktop with play taking the big corner. */
   .lobby {
-    width: min(100% - 2rem, 26rem);
-    margin: auto;
-    padding-bottom: 2rem;
+    width: min(100% - 2rem, 80rem);
+    margin: 0 auto;
+    padding: 0.5rem 0 3rem;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
   }
-  .below {
+  .tile {
     display: grid;
-    gap: 1.25rem;
+    align-content: start;
+    gap: var(--gap);
+    padding: 1.5rem;
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: 1.5rem;
+    background: var(--box);
   }
   .blurb {
     display: grid;
@@ -258,27 +266,180 @@
       font-size: 1.25rem;
     }
   }
-  .panel.looking {
-    text-align: center;
+  .play-tile {
+    .hero {
+      width: min(100%, 24rem);
+      justify-self: center;
+      margin-bottom: 0.5rem;
+    }
+    fieldset {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 0.4rem;
+      padding: 0.4rem;
+      border-radius: 1.1rem;
+      background: var(--bg);
+    }
+    legend {
+      padding-bottom: 0.5rem;
+      font-size: 1.25rem;
+    }
+    .times span {
+      border-radius: 0.8rem;
+      background: none;
+      font-size: 2.75rem;
+    }
+    .times input:checked + span {
+      background: var(--raised);
+      box-shadow: none;
+    }
+    .button {
+      border-radius: 1rem;
+    }
+    .play {
+      padding-block: 1.1rem 1.25rem;
+      font-size: 2.25rem;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--gap);
+    }
+    .pair .button[aria-pressed="true"] {
+      box-shadow: inset 0 0 0 3px var(--yellow);
+      color: var(--bright);
+    }
+    .looking {
+      display: grid;
+      gap: var(--gap);
+      text-align: center;
+      font-size: 1.25rem;
+    }
+    .offline {
+      font-size: 1.125rem;
+    }
+  }
+  /* Your rank, on the checkerboard blue of player 1. */
+  .rank-tile {
+    min-height: 9rem;
+    align-content: center;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 1.25rem;
+    background: repeating-conic-gradient(#2a74ff 0 25%, var(--blue) 0 50%) 0 0 / 3rem 3rem;
+    color: #dbe6ff;
+
+    .rank-card {
+      grid-column: 1 / -1;
+      padding: 0;
+      background: none;
+      font-size: 1.125rem;
+    }
+    & strong,
+    .rank-card strong {
+      color: var(--bright);
+      font-weight: 400;
+      font-size: 3rem;
+      line-height: 0.9;
+    }
+    small {
+      font-size: 1.125rem;
+    }
+    .rank-bar {
+      height: 0.75rem;
+      background: rgb(6 7 26 / 0.45);
+    }
+    > div:not(.rank-card) {
+      display: grid;
+      justify-items: start;
+      gap: 0.5rem;
+    }
+  }
+  .story-tile {
+    color: var(--text);
+    font-size: 1.125rem;
+    line-height: 1.2;
+
+    strong {
+      color: var(--bright);
+      font-weight: 400;
+      font-size: 1.75rem;
+    }
+    &:hover {
+      background: var(--raised);
+    }
+  }
+  .bots-tile {
+    h2 {
+      color: var(--bright);
+      font-size: 1.75rem;
+    }
+    > div {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.6rem;
+    }
+    .button {
+      display: grid;
+      justify-items: start;
+      gap: 0.15rem;
+      padding: 0.8rem 1rem;
+      border-radius: 1rem;
+      text-align: left;
+    }
+    strong {
+      font-weight: 400;
+      font-size: 1.5rem;
+    }
+    small {
+      color: var(--text);
+      font-size: 1.125rem;
+    }
+  }
+  .small-print {
+    display: grid;
+    gap: 1.25rem;
   }
   .top-game {
     display: none;
   }
 
-  /*
-   * With room to spare: the name on the left, flat arcade keys on the right, the top game and the small print under them.
-   * Everything on the right sits on the same three columns, and only the main button is bright.
-   */
+  @media (width >= 40rem) {
+    .lobby {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .play-tile,
+    .rank-tile,
+    .bots-tile,
+    .lobby > .live,
+    .small-print {
+      grid-column: 1 / -1;
+    }
+    .small-print {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
   @media (width >= 64rem) {
     .lobby {
-      --columns: minmax(0, 1.1fr) minmax(0, 1fr);
-      --gutter: clamp(2.5rem, 6vw, 6rem);
-      width: min(100% - 4rem, clamp(74rem, 72vw, 92rem));
-      position: relative;
-      padding-bottom: 1rem;
-      grid-template-columns: var(--columns);
-      align-items: center;
-      gap: 1.75rem var(--gutter);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .play-tile {
+      grid-column: span 2;
+      grid-row: span 3;
+    }
+    .rank-tile,
+    .bots-tile {
+      grid-column: span 2;
+    }
+    /* Beside the top game. */
+    .small-print {
+      grid-column: span 2;
+      grid-template-columns: minmax(0, 1fr);
+      align-content: center;
+      gap: 0.75rem;
+      padding-inline: 1.5rem;
     }
     /* Pixels the same size as the title's. */
     .hero .octopus {
@@ -286,93 +447,12 @@
       max-width: none;
       margin-bottom: -1rem;
     }
-    .lobby .panel {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-
-      > * {
-        grid-column: 1 / -1;
-      }
-      .times {
-        grid-row: 1;
-      }
-      legend {
-        padding-bottom: 0.75rem;
-      }
-      .times span,
-      .button {
-        background: var(--box);
-        box-shadow: inset 0 -4px rgb(0 0 0 / 0.4);
-      }
-      .times span {
-        padding: 1.5rem 0.5rem;
-        font-size: 3.5rem;
-      }
-      .times label:hover span,
-      .button:hover {
-        background: var(--raised);
-        filter: none;
-      }
-      .times input:checked + span {
-        background: var(--raised);
-        color: var(--bright);
-        box-shadow: inset 0 -4px var(--yellow);
-      }
-      .button {
-        padding: 1rem 0.5rem 1.15rem;
-      }
-      .button:active {
-        box-shadow: none;
-      }
-      .play {
-        padding-block: 1.5rem 1.75rem;
-        background: var(--yellow);
-        font-size: 2.5rem;
-        box-shadow: inset 0 -6px #b58e00;
-
-        &:hover {
-          background: #ffe14d;
-        }
-      }
-      .invite-button {
-        grid-column: span 1;
-      }
-      .story-button {
-        grid-column: span 2;
-      }
-      /* A pair of words on the same line as the heading of the times. */
-      .variants {
-        grid-row: 1;
-        place-self: start end;
-        grid-auto-columns: max-content;
-        gap: 1.25rem;
-
-        legend {
-          display: none;
-        }
-        .button {
-          padding: 0 0 0.15rem;
-          background: none;
-          box-shadow: none;
-          color: var(--text);
-          font-size: 1.25rem;
-
-          &:hover {
-            color: var(--bright);
-          }
-          &[aria-pressed="true"] {
-            color: var(--bright);
-            box-shadow: inset 0 -2px var(--yellow);
-          }
-        }
-      }
-    }
-    .below {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1.5rem 2rem;
-    }
     /* The strongest game on, under the title. */
     .top-game {
+      grid-column: span 2;
       position: relative;
+      overflow: hidden;
+      border-radius: 1.5rem;
       display: grid;
       grid-template-columns: 10rem minmax(0, 1fr);
       background: var(--box);
@@ -461,22 +541,8 @@
         animation: none !important;
       }
     }
-    /* Hangs below the rest, so nothing moves when games come and go. */
-    .lobby > .live {
-      position: absolute;
-      top: 100%;
-      width: 100%;
-      padding-bottom: 1.5rem;
-
-      ul {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-      }
-      /* The best one is already up on the board, so one row more is plenty. */
-      li:nth-child(n + 5) {
-        display: none;
-      }
-    }
   }
+
 
   .octopus {
     position: relative;
@@ -516,33 +582,199 @@
     }
   }
 
+  /* Header: the way in for guests, as plain as the links beside it. */
+  .sign-in {
+    color: var(--yellow);
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+  button.link {
+    color: var(--yellow);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  /* In place of something only members get. */
+  /* Sign in, scoreboard style: the blue panel beside the form, or a strip above it on a phone. */
+  .sign-in-dialog {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    overflow-y: auto;
+    background: rgb(6 7 26 / 0.85);
+    animation: pop 0.2s steps(4);
+
+    [role="dialog"] {
+      display: grid;
+      grid-template-columns: 17rem minmax(0, 26rem);
+      overflow: hidden;
+      border-radius: 1.75rem;
+      background: var(--box);
+    }
+    aside {
+      display: grid;
+      align-content: center;
+      gap: 1.5rem;
+      padding: 2rem 1.75rem;
+      background: repeating-conic-gradient(#2a74ff 0 25%, var(--blue) 0 50%) 0 0 / 3rem 3rem;
+      color: #dbe6ff;
+      font-size: 1.125rem;
+      line-height: 1.2;
+    }
+    aside .pixelbot {
+      width: 7rem;
+    }
+    .start {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 0 0.75rem;
+
+      .rank-emblem {
+        grid-row: span 2;
+      }
+      strong {
+        color: var(--bright);
+        font-weight: 400;
+        font-size: 2.5rem;
+        line-height: 0.9;
+      }
+    }
+    ul {
+      display: grid;
+      gap: 0.4rem;
+    }
+    li::before {
+      content: "";
+      display: inline-block;
+      width: 0.4rem;
+      height: 0.4rem;
+      margin: 0 0.6rem 0.15rem 0;
+      background: var(--yellow);
+    }
+    /* Room at the top for the close button, clear of Clerk's title. */
+    .form {
+      position: relative;
+      padding: 4rem 1.75rem 1.5rem;
+    }
+    .close {
+      position: absolute;
+      top: 1rem;
+      right: 1rem;
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      width: 2.75rem;
+      height: 2.75rem;
+      border-radius: 50%;
+      background: var(--raised);
+      color: var(--bright);
+      cursor: pointer;
+
+      &:hover {
+        background: #353a8a;
+      }
+      &:focus-visible {
+        outline: 2px solid var(--yellow);
+        outline-offset: 2px;
+      }
+    }
+    /* Chrome's autofill paints inputs grey; keep them the site's dark. */
+    input:-webkit-autofill {
+      -webkit-box-shadow: 0 0 0 100px var(--bg) inset;
+      -webkit-text-fill-color: var(--bright);
+      caret-color: var(--bright);
+    }
+  }
+  @media (width < 44rem) {
+    .sign-in-dialog {
+      place-items: end stretch;
+      padding: 0.75rem;
+
+      [role="dialog"] {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      aside {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 1rem;
+        padding: 1rem 4.5rem 1rem 1.25rem;
+      }
+      aside .pixelbot {
+        width: 3.5rem;
+      }
+      ul {
+        display: none;
+      }
+      .form {
+        position: static;
+        padding: 1.5rem 1.25rem 1.25rem;
+      }
+      .close {
+        background: rgb(6 7 26 / 0.35);
+      }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sign-in-dialog {
+      animation: none;
+    }
+  }
+
+  .sign-in-wall {
+    display: grid;
+    justify-items: start;
+    gap: var(--gap);
+    max-width: 36rem;
+    padding: 1.25rem;
+    background: var(--box);
+    box-shadow: 0 0 0 4px var(--yellow);
+
+    .no-spam {
+      font-size: 1.125rem;
+      color: var(--text);
+    }
+  }
+
+  .username {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: var(--gap);
+    max-width: 30rem;
+
+    label {
+      display: grid;
+      gap: 0.25rem;
+    }
+    input {
+      padding: 0.6rem;
+      background: var(--bg);
+      color: var(--bright);
+
+      &[aria-invalid="true"] {
+        box-shadow: 0 0 0 2px var(--red);
+      }
+    }
+    [role="alert"] {
+      grid-column: 1 / -1;
+      color: #ff8f8f;
+
+      &:empty {
+        display: none;
+      }
+    }
+  }
+
   .title canvas {
     width: 100%;
     image-rendering: pixelated;
-  }
-
-  .panel {
-    position: relative;
-    display: grid;
-    gap: var(--gap);
-
-    /* Sits in the gap below, so nothing moves when it appears. */
-    .offline {
-      position: absolute;
-      top: 100%;
-      font-size: 1.125rem;
-    }
-
-    fieldset {
-      display: grid;
-      grid-auto-flow: column;
-      grid-auto-columns: 1fr;
-      gap: var(--gap);
-    }
-    legend {
-      padding-bottom: 0.4rem;
-      font-size: 1.25rem;
-    }
   }
 
   .times label {
@@ -1422,6 +1654,199 @@
     gap: var(--gap);
   }
 
+  /* Ranks: pixel emblems, drawn crisp, and a bar for how far through each. */
+  .rank-emblem {
+    flex-shrink: 0;
+    image-rendering: pixelated;
+  }
+  .rank-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    white-space: nowrap;
+  }
+  .rank-bar {
+    display: block;
+    height: 0.6rem;
+    background: var(--bg);
+
+    i {
+      display: block;
+      height: 100%;
+      background: var(--yellow);
+      transition: width 0.9s steps(18);
+    }
+    &[data-instant] i {
+      transition: none;
+    }
+  }
+  .rank-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: var(--gap);
+  }
+  .rank-card,
+  .rank-progress {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    text-align: left;
+
+    > div {
+      flex: 1;
+      display: grid;
+      gap: 0.35rem;
+    }
+    strong {
+      color: var(--bright);
+      font-weight: 400;
+      font-size: 1.75rem;
+      line-height: 0.9;
+    }
+  }
+  .rank-card {
+    padding: 1rem;
+    background: var(--box);
+  }
+  .rank-progress {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: var(--bg);
+
+    strong {
+      font-size: 2rem;
+    }
+    &.promoted strong {
+      color: var(--yellow);
+    }
+    &.promoted .rank-emblem {
+      animation: pop 0.4s steps(4);
+    }
+    &.demoted strong {
+      color: #ff8f8f;
+    }
+  }
+  .rank-ladder {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: 0.5rem var(--gap);
+    margin-top: var(--gap);
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    strong {
+      flex: 1;
+      color: var(--bright);
+      font-weight: 400;
+    }
+  }
+  /* Up past Grandmaster it stops being metal: the emblems glow, shimmer and drift, and the cards turn to nebula. */
+  .rank-emblem[data-tier="astral"] {
+    animation: astral-glow 2.4s steps(6) infinite alternate;
+  }
+  .rank-emblem[data-tier="ethereal"] {
+    animation: ethereal-drift 6s linear infinite, rank-float 3s steps(6) infinite alternate;
+  }
+  .rank-emblem[data-tier="legend"] {
+    animation: legend-rainbow 2s steps(12) infinite;
+  }
+  :is(.rank-card, .rank-progress):is([data-tier="astral"], [data-tier="ethereal"], [data-tier="legend"]) {
+    background:
+      radial-gradient(circle at 20% 30%, rgb(54 224 255 / 0.25), transparent 45%),
+      radial-gradient(circle at 80% 70%, rgb(255 77 210 / 0.25), transparent 45%),
+      radial-gradient(circle at 50% 110%, rgb(111 255 233 / 0.2), transparent 55%),
+      #0a0426;
+    background-size: 200% 200%;
+    animation: nebula 10s ease-in-out infinite alternate;
+  }
+  @keyframes astral-glow {
+    from {
+      filter: drop-shadow(0 0 1px #36e0ff);
+    }
+    to {
+      filter: drop-shadow(0 0 6px #36e0ff) drop-shadow(0 0 12px #6a3dff);
+    }
+  }
+  @keyframes ethereal-drift {
+    from {
+      filter: hue-rotate(0deg) drop-shadow(0 0 6px #f0c8ff);
+    }
+    to {
+      filter: hue-rotate(360deg) drop-shadow(0 0 6px #f0c8ff);
+    }
+  }
+  @keyframes rank-float {
+    to {
+      translate: 0 -3px;
+    }
+  }
+  @keyframes legend-rainbow {
+    from {
+      filter: hue-rotate(0deg) drop-shadow(0 0 8px #ffd400);
+    }
+    to {
+      filter: hue-rotate(360deg) drop-shadow(0 0 8px #ffd400);
+    }
+  }
+  @keyframes nebula {
+    to {
+      background-position: 100% 100%;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rank-bar i {
+      transition: none;
+    }
+    .rank-emblem,
+    .rank-card,
+    .rank-progress {
+      animation: none !important;
+    }
+  }
+
+  /* Board and pieces: a row of choices for each, with a sample in each button. */
+  .looks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap);
+    margin-top: var(--gap);
+
+    legend {
+      width: 100%;
+      margin-bottom: 0.5rem;
+      color: var(--text);
+    }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 1.25rem;
+
+      &[aria-pressed="true"] {
+        box-shadow: 0 0 0 3px var(--yellow);
+      }
+    }
+    &:disabled .button {
+      opacity: 0.45;
+      cursor: default;
+      filter: none;
+    }
+  }
+  .look-sample {
+    display: inline-flex;
+    min-width: 1.75rem;
+    height: 1.75rem;
+
+    img {
+      width: 1.75rem;
+      height: 1.75rem;
+      image-rendering: pixelated;
+    }
+  }
+
   p + .wardrobe {
     margin-top: var(--gap);
   }
@@ -1534,9 +1959,42 @@
     &.running {
       color: var(--yellow);
     }
+    /* 30 seconds left: amber, with one pulse as it turns. */
+    &.running.hurry {
+      background: #4a3300;
+      animation: clock-pulse 0.5s steps(2) 2;
+    }
+    /* 10 seconds left: red, and it beats every second. */
     &.running.low {
       background: var(--red);
       color: #fff;
+      animation: clock-pulse 1s steps(2) infinite;
+    }
+  }
+  @keyframes clock-pulse {
+    50% {
+      background: #000;
+    }
+  }
+  /* Your clock is low: a ring around the board, outside it, so nothing on the board is covered. */
+  .game[data-pressure="hurry"] .stage {
+    outline: 2px solid var(--yellow);
+    outline-offset: 0.25rem;
+  }
+  .game[data-pressure="low"] .stage {
+    outline: 4px solid var(--red);
+    outline-offset: 0.25rem;
+    animation: pressure 1s steps(2) infinite;
+  }
+  @keyframes pressure {
+    50% {
+      outline-color: rgb(227 23 58 / 0.35);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .clock.running:is(.hurry, .low),
+    .game[data-pressure] .stage {
+      animation: none;
     }
   }
 
@@ -1574,6 +2032,59 @@
     piece {
       width: 100% !important;
       height: 100% !important;
+    }
+  }
+
+  /* Puzzle time: stamped big in the middle of the board, then parked on its top edge, out of the way of clicks. */
+  .puzzle-banner {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    z-index: 20;
+    translate: -50% -50%;
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding: 0.35rem 1.1rem;
+    background: var(--yellow);
+    color: #1a1400;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: 0 0 0 3px #1a1400, 0 0 24px rgb(255 212 0 / 0.6);
+    animation: puzzle-land 1.6s steps(12) both, puzzle-pulse 0.9s steps(2) 1.6s infinite;
+
+    strong {
+      font-family: var(--font-dela);
+      font-weight: 400;
+      font-size: 1.35rem;
+    }
+    span {
+      font-size: 1.35rem;
+    }
+  }
+  @keyframes puzzle-land {
+    0% {
+      top: 50%;
+      scale: 0;
+    }
+    15%,
+    60% {
+      top: 50%;
+      scale: 2;
+    }
+    100% {
+      top: 0;
+      scale: 1;
+    }
+  }
+  @keyframes puzzle-pulse {
+    50% {
+      box-shadow: 0 0 0 3px #1a1400, 0 0 8px rgb(255 212 0 / 0.3);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .puzzle-banner {
+      animation: none;
     }
   }
 

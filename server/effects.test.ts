@@ -79,6 +79,8 @@ test("a blunder only one or two replies cash in is a puzzle", () => {
   assert.equal(blunder([6, 0.5]).intensity, PUZZLE);
   assert.equal(blunder([6, 5]).intensity, 1);
   assert.equal(blunder().intensity, 1);
+  // The player is told how many moves win.
+  assert.deepEqual([blunder([1, 0.5]).winners, blunder([6, 0.5]).winners, blunder([6, 5]).winners], [1, 2, undefined]);
 });
 
 test("before move 20, a forced mate is a puzzle, not FINISH THEM", () => {

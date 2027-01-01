@@ -38,9 +38,11 @@ export const PUZZLE_NODES = 15_000;
 export const BOT_DELAY_MS = { min: 500, max: 1_800 };
 export const PLAIN = { goo: null, hat: null, dance: null, streak: 0 };
 export const BOT_PLAYERS: Record<BotLevel, PlayerInfo> = {
-  easy: { name: "Tin Can", bot: 11, rating: 1000, ...PLAIN },
-  medium: { name: "Circuit Breaker", bot: 2024, rating: 1600, ...PLAIN },
-  hard: { name: "The Mainframe", bot: 777, rating: 2200, ...PLAIN },
+  easy: { name: "Rookie", bot: 11, rating: 800, ...PLAIN },
+  medium: { name: "Pro", bot: 2024, rating: 1400, ...PLAIN },
+  hard: { name: "Boss", bot: 777, rating: 1950, ...PLAIN },
 };
+/** How far a bot's rating can wander from game to game, either way, so no two hard games feel the same. */
+export const BOT_SPREAD: Record<BotLevel, number> = { easy: 0, medium: 0, hard: 50 };
 
 export const START_RATING = 1200;

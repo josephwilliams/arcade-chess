@@ -65,10 +65,10 @@ export function nextFx(state: FxState, input: Input): { state: FxState; fx: Fx }
   const blundered = lead < STILL_LOST && dropped >= MIN_SWING;
   // Shown only if it's taken, so nobody is tipped off before deciding whether to take it.
   const pending = offer && previous && lead > -STILL_LOST && dropped < MIN_SWING ? { ...offer, side: mover } : null;
-  const result = (effect: EffectName | null, side: Color | null, intensity: number) => ({
+  const result = (effect: EffectName | null, side: Color | null, intensity: number, winners?: number) => ({
     // A sacrifice taken when it shouldn't have been is a blunder too, so letting it go is an escape.
     state: { advantage, level, finishing, chance: effect === "crack" || (effect === "sacrifice" && blundered) ? side : null, offer: pending },
-    fx: { ...base, effect, side, intensity },
+    fx: { ...base, effect, side, intensity, ...(winners && { winners }) },
   });
 
   // They took the sacrifice, even if taking it was a blunder. Beats FINISH THEM and the crack.
@@ -102,7 +102,7 @@ export function nextFx(state: FxState, input: Input): { state: FxState; fx: Fx }
     const punisher = other(mover);
     const cashesIn = (score: number) => pawnsFor(punisher, score) - scoreFor(punisher, previous) >= MIN_SWING;
     const killers = now.runnersUp && [now.score, ...now.runnersUp].filter(cashesIn).length;
-    return result("crack", punisher, killers && killers <= PUZZLE_MOVES ? PUZZLE : 1);
+    return killers && killers <= PUZZLE_MOVES ? result("crack", punisher, PUZZLE, killers) : result("crack", punisher, 1);
   }
   return result(null, null, 0);
 }

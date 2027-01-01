@@ -1,5 +1,6 @@
 import type { Start } from "./chess";
 import type { EmoteId, ThrowId } from "./emotes";
+import type { LookKind, Looks } from "./looks";
 import type { Slot } from "./wardrobe";
 
 export type Color = "white" | "black";
@@ -34,6 +35,8 @@ export interface Fx {
   side: Color | null;
   /** 1 to 5. A crack is PUZZLE when only one or two replies cash it in. A sacrifice is 5 for the queen. */
   intensity: number;
+  /** For a puzzle: how many replies cash the blunder in, one or two. */
+  winners?: number;
   advantage: Color | null;
   level: 0 | 1 | 2;
 }
@@ -79,9 +82,15 @@ export interface PlayerInfo {
   piece?: string;
   /** Chosen from the wardrobe. Without one, a robot keeps the hat it was born with. */
   hat: string | null;
+  /** Held up for everyone to see. Earned with the rarest badges. */
+  weapon?: string | null;
   dance: string | null;
   /** Wins in a row. */
   streak: number;
+  /** Not signed in. */
+  guest?: boolean;
+  /** Their place in the world at this game's time control, only when it's on the leaderboard. */
+  place?: number;
 }
 
 /** How a player is doing in matched games at one time control. */
@@ -89,6 +98,8 @@ export interface Standing {
   rating: number;
   games: number;
   wins: number;
+  /** Their place in the world at this time control, only when it's on the leaderboard. */
+  place?: number;
 }
 
 export interface Leader extends PlayerInfo, Standing {
@@ -106,6 +117,10 @@ export interface Profile extends PlayerInfo {
   /** Badge ids, and how many games each was earned in. */
   found: Record<string, number>;
   dare: { done: boolean; streak: number };
+  /** Signed in. Guests play unrated, and earn no badges or goos. */
+  member: boolean;
+  /** How they see the board and pieces. */
+  looks: Looks;
 }
 
 /** A player's numbers after the game, and how far the rating moved. */
@@ -198,7 +213,8 @@ export interface TopGame {
 export type Sender = Color | number;
 
 export type ClientMessage =
-  | { t: "hello"; token: string }
+  /** `pass` proves who a signed-in player is; without one they play as a guest. Sent again when they sign in or out. */
+  | { t: "hello"; token: string; pass?: string }
   | { t: "create"; timeControl: TimeControlId; variant: Variant }
   | { t: "seek"; timeControl: TimeControlId; variant: Variant }
   | { t: "unseek" }
@@ -222,7 +238,8 @@ export type ClientMessage =
   | { t: "throw"; item: ThrowId; at: Color }
   | { t: "profile" }
   | { t: "reroll"; what: "name" | "bot" }
-  | { t: "wear"; slot: Slot; id: string | null };
+  | { t: "wear"; slot: Slot; id: string | null }
+  | { t: "look"; kind: LookKind; id: string };
 
 export type ServerMessage =
   | { t: "created"; id: string }

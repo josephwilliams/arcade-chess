@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "concurrently -k -n web,game \"next dev\" \"pnpm dev:server\"",
-    "dev:server": "tsx watch --experimental-sqlite server/index.ts",
+    "dev:server": "tsx watch --experimental-sqlite --env-file-if-exists=.env.local server/index.ts",
     "archive": "tar -czf public/source.tar.gz --exclude=public/source.tar.gz --exclude=public/music .dockerignore AGENTS.md CREDITS.md Dockerfile.server LICENSE README.md app components eslint.config.mjs lib next.config.ts package.json pnpm-lock.yaml public scripts server shared tsconfig.json",
     "build": "pnpm archive && next build",
     "start": "next start",
@@ -17,10 +17,12 @@
     "loadtest": "tsx scripts/loadtest.mts"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.15.3",
     "@lichess-org/chessground": "^10.5.0",
     "@modelcontextprotocol/server": "^2",
     "@vercel/sandbox": "5.3.1",
     "chessops": "^0.15.2",
+    "jose": "^6.3.1",
     "mcp-handler": "^2.5.0",
     "next": "16.5.1",
     "react": "19.3.1",

@@ -1,5 +1,7 @@
 import { WebSocketServer, type WebSocket } from "ws";
+import { isMember, memberToken, readPass } from "../lib/pass";
 import { EMOTES, THROWABLES } from "../shared/emotes";
+import { isLook, MEMBERS_ONLY } from "../shared/looks";
 import { BOT_LEVELS, IDLE_CLOSE, TIME_CONTROLS, VARIANTS, type ClientMessage, type ServerMessage } from "../shared/protocol";
 import { solves } from "../shared/stasis";
 import { isOpen, missionById } from "../shared/story";
@@ -37,7 +39,7 @@ export function parseMessage(raw: string): ClientMessage | null {
   const missionOk = typeof message.mission === "string" && missionById(message.mission) !== undefined;
   const isUci = (value: unknown) => typeof value === "string" && value.length <= 5;
   const valid = {
-    hello: () => typeof message.token === "string" && /^[\w-]{16,64}$/.test(message.token),
+    hello: () => typeof message.token === "string" && /^[\w-]{16,64}$/.test(message.token) && (message.pass === undefined || (typeof message.pass === "string" && message.pass.length <= 2048)),
     create: () => termsOk,
     seek: () => termsOk,
     unseek: () => true,
@@ -57,6 +59,7 @@ export function parseMessage(raw: string): ClientMessage | null {
     throw: () => oneOf(THROWABLES, message.item) && (message.at === "white" || message.at === "black"),
     profile: () => true,
     reroll: () => message.what === "name" || message.what === "bot",
+    look: () => isLook(message.kind, message.id),
     wear: () => {
       if (!oneOf(WARDROBE, message.slot)) return false;
       return message.id === null || WARDROBE[message.slot as keyof typeof WARDROBE].some(({ id }) => id === message.id);
@@ -78,7 +81,8 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
   const lobby = new Lobby(engines, store);
   const server = new WebSocketServer({
     port,
-    maxPayload: 1024,
+    // Room for a pass.
+    maxPayload: 4096,
     verifyClient: ({ origin }: { origin?: string }) => server.clients.size < MAX_CONNECTIONS && (!origins || origins.includes(origin ?? "")),
   });
   const alive = new WeakSet<WebSocket>();
@@ -90,7 +94,8 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
         if (socket.readyState === socket.OPEN) socket.send(pack(message));
       },
     };
-    let token: string | null = null;
+    /** Who this is: a member once their pass checks out, otherwise a guest known by their browser's token. */
+    let identity: Promise<string> | null = null;
     let current: Game | null = null;
     let lastEmote = 0;
     let lastMessage = Date.now();
@@ -125,22 +130,41 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
       lobby.disconnected(connection);
     });
 
-    socket.on("message", (data) => {
+    socket.on("message", async (data) => {
       const message = parseMessage(data.toString());
       if (!message) return socket.close(1008, "Invalid message");
       if (!withinRate(["create", "bot", "story"].includes(message.t) ? RATE.newGame : 1)) return socket.close(1008, "Too many messages");
       if (message.t === "hello") {
-        token = message.token;
+        // Signing in or out says hello again, as someone else: whatever the old self was doing stops.
+        const before = identity;
+        const { token: guest, pass } = message;
+        identity = (async () => {
+          const was = await before;
+          if (was) {
+            leave();
+            lobby.unseek(was);
+          }
+          const member = pass ? await readPass(pass) : null;
+          if (!member) return guest;
+          const token = memberToken(member.id);
+          store.setUsername(token, member.name);
+          return token;
+        })();
         return;
       }
-      if (!token) return socket.close(1008, "Say hello first");
+      if (!identity) return socket.close(1008, "Say hello first");
+      // Waiting on the pass keeps messages in order: each waits for the same answer.
+      const token = await identity;
 
       switch (message.t) {
+        // Online play is for members. Guests can still play the bots.
         case "create":
+          if (!isMember(token)) return;
           return connection.send({ t: "created", id: lobby.invite(token, message).options.id });
         case "bot":
           return connection.send({ t: "created", id: lobby.playBot(token, message, message.level).options.id });
         case "seek":
+          if (!isMember(token)) return;
           return lobby.seek(token, connection, message);
         case "unseek":
           return lobby.unseek(token);
@@ -151,11 +175,13 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
         case "leaders":
           return connection.send({ t: "leaders", timeControl: message.timeControl, leaders: store.leaders(token, message.timeControl) });
         case "story": {
+          if (!isMember(token)) return;
           const mission = missionById(message.mission)!;
           if (!mission.battle || !isOpen(mission.id, store.found(token))) return;
           return connection.send({ t: "created", id: lobby.playMission(token, mission).options.id });
         }
         case "solve": {
+          if (!isMember(token)) return;
           const { id, puzzle } = missionById(message.mission)!;
           if (puzzle && isOpen(id, store.found(token)) && solves(puzzle, message.moves)) store.award(token, `story:${id}`);
           return connection.send({ t: "profile", profile: store.profile(token) });
@@ -186,11 +212,14 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
         case "wear": {
           const { slot, id } = message;
           const item = WARDROBE[slot].find((item) => item.id === id);
-          if (!item || isUnlocked(item, store.found(token))) store.wear(token, slot, id);
+          if (isMember(token) && (!item || isUnlocked(item, store.found(token)))) store.wear(token, slot, id);
           return connection.send({ t: "profile", profile: store.profile(token) });
         }
+        case "look":
+          if (isMember(token) || !MEMBERS_ONLY[message.kind]) store.look(token, message.kind, message.id);
+          return connection.send({ t: "profile", profile: store.profile(token) });
         case "reroll":
-          store.reroll(token, message.what);
+          if (isMember(token)) store.reroll(token, message.what);
           return connection.send({ t: "profile", profile: store.profile(token) });
         case "profile":
           return connection.send({ t: "profile", profile: store.profile(token) });

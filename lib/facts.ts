@@ -49,7 +49,7 @@ Stockfish checks every position, on the server for games between people and in t
 In games between people, evaluations, best moves and lines are never sent to anyone.
 
 Ratings are Elo and start at ${START_RATING}. Games against bots count, unless a move was taken back. Takebacks are only available against bots.
-Games from "Find an opponent" have a separate rating for each time control, and the top 50 of each are on the leaderboard.
+Games from "Find an opponent" have a separate rating for each time control, and the top 100 of each are on the leaderboard.
 Players earn badges for ${FEATS.length} feats and for playing any of ${openings.size} opening families. Every player is a goo with a chess piece floating inside: a pawn at first, and any other piece once they've checkmated with it. Badges and ratings unlock stranger goos, hats and dances, and there is a new dare every day (UTC).
 Profane mode, off by default, makes the call-outs and bots swear for whoever turns it on.
 Players can send emotes and throw things. Anyone who opens the link to a game that already has two players watches it, and can do the same.

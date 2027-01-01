@@ -29,6 +29,8 @@ export async function startGameServer(sandbox: Sandbox, siteUrl: string): Promis
         DATABASE_PATH: `${HOME}/data/arcade.db`,
         ALLOWED_ORIGINS: siteUrl,
         KEEP_AWAKE_URL: `${siteUrl}/api/game-server`,
+        // Shared with the website, which signs players' passes with it.
+        ...(process.env.PLAYER_PASS_SECRET && { PLAYER_PASS_SECRET: process.env.PLAYER_PASS_SECRET }),
       },
     });
     for (let tries = 0; !(await isUp(sandbox)); tries++) {

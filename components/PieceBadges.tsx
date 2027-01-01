@@ -17,11 +17,15 @@ function medals({ kills, checks, promoted }: Deeds): { image: string }[] {
 }
 
 /** How long a piece is pointed at before it shows off, and how often after that. */
-const SHOW_OFF_AFTER_MS = 1200;
+const SHOW_OFF_AFTER_MS = 1000;
 const SHOW_OFF_EVERY_MS = 3200;
-/** The dance moves, each in the stylesheet, and the one each kind of piece starts with. */
-const DANCES = ["flip", "twostep", "bounce", "spin", "shimmy", "bow"];
-const FIRST_DANCE: Record<string, string> = { pawn: "bounce", knight: "flip", bishop: "shimmy", rook: "twostep", queen: "spin", king: "bow" };
+/** The dance moves, each in the stylesheet, by where in its square you point: high hops, low bows, the sides step and
+ *  the middle spins. A sharp eye can pick one. */
+const DANCE_ZONES = [
+  ["flip", "bounce", "flip"],
+  ["twostep", "spin", "twostep"],
+  ["shimmy", "bow", "shimmy"],
+];
 
 /** Goo from a piece it has eaten wears off over this many moves, counting both sides'. */
 const GOO_WEARS_OFF = 12;
@@ -44,6 +48,7 @@ const isSquare = (x: number, y: number) => x >= 0 && x < 8 && y >= 0 && y < 8;
 export function PieceBadges({ line, orientation, history, players }: { line: Line; orientation: Color; history: boolean; players: Record<Color, PlayerInfo | null> | null }) {
   const layer = useRef<HTMLDivElement>(null);
   const [pointed, setPointed] = useState<string | null>(null);
+  const [dance, setDance] = useState(DANCE_ZONES[1][1]);
   const [reading, setReading] = useState(false);
   const { alive } = useMemo(() => pieceDeeds(line), [line]);
   const ply = line.moves.length;
@@ -73,6 +78,8 @@ export function PieceBadges({ line, orientation, history, players }: { line: Lin
       const [file, rank] = orientation === "white" ? [x, 7 - y] : [7 - x, y];
       const square = isSquare(x, y) ? "abcdefgh"[file] + (rank + 1) : null;
       setPointed(square);
+      const third = (at: number) => Math.min(2, Math.floor((at % 1) * 3));
+      if (square) setDance(DANCE_ZONES[third(down)][third(across)]);
       // Only the medals themselves, so the story never covers the board uninvited.
       setReading(down - y < MEDAL && across - x > 1 - MEDAL * (earned.get(square ?? "")?.length ?? 0));
     };
@@ -124,11 +131,9 @@ export function PieceBadges({ line, orientation, history, players }: { line: Lin
     // Every piece it has taken makes its wiggle a little bigger.
     piece.style.setProperty("--swagger", String(1 + 0.1 * Math.min(alive.get(pointed)?.kills.length ?? 0, 3)));
     piece.classList.add("pointed");
-    // Point at it for a while and it dances, a different move each time. Knights lead with the flip.
-    const role = alive.get(pointed)?.role;
-    let next = role === "knight" ? 0 : DANCES.indexOf(FIRST_DANCE[role ?? "pawn"]);
+    // Point at it for a while and it dances the move for that part of the square.
     const showOff = () => {
-      piece.dataset.dance = DANCES[next++ % DANCES.length];
+      piece.dataset.dance = dance;
       piece.classList.add("showoff");
     };
     const done = () => piece.classList.remove("showoff");
@@ -146,7 +151,7 @@ export function PieceBadges({ line, orientation, history, players }: { line: Lin
       delete piece.dataset.dance;
       piece.style.removeProperty("--swagger");
     };
-  }, [pointed, line, alive]);
+  }, [pointed, dance, line, alive]);
 
   const place = (square: string) => {
     const file = square.charCodeAt(0) - 97;

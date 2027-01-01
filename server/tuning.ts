@@ -16,7 +16,7 @@ export const MAX_QUEUE_MS = 1_000;
 export const CACHE_PLIES = 20;
 export const CACHE_SIZE = 50_000;
 
-export const LEADERS_SHOWN = 50;
+export { NUMBERED as LEADERS_SHOWN } from "../shared/ranks";
 
 // Ratings (Elo). New players move faster until their rating settles.
 export const MIN_RATING = 100;

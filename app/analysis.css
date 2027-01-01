@@ -175,8 +175,14 @@
       background: var(--raised);
     }
   }
-  .blundered {
+  [data-mark="??"] {
     color: #ff8f8f;
+  }
+  [data-mark="?"] {
+    color: #ffb36b;
+  }
+  [data-mark="?!"] {
+    color: #ffe066;
   }
   b {
     font-weight: 400;
@@ -338,5 +344,35 @@
 @media (prefers-reduced-motion: reduce) {
   .eval-bar i {
     transition: none;
+  }
+}
+
+/* The mark for the move just played, on the corner of the square it went to. */
+.analysis .move-mark {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 5%;
+  aspect-ratio: 1;
+  margin-left: 9.5%;
+  margin-top: -2%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #0a0a1c;
+  color: #0a0a1c;
+  font-size: calc(var(--board) / 40);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  pointer-events: none;
+
+  &[data-mark="??"] {
+    background: #ff4d5e;
+  }
+  &[data-mark="?"] {
+    background: #ff9a3c;
+  }
+  &[data-mark="?!"] {
+    background: #ffd400;
   }
 }

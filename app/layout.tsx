@@ -1,7 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Dela_Gothic_One, Jersey_10 } from "next/font/google";
+import { ClerkProvider } from "@clerk/nextjs";
 import Link from "next/link";
+import { AccountBridge, CLERK_APPEARANCE, CLERK_LOCALIZATION, SignInLink } from "@/components/Account";
 import { ProfileLink } from "@/components/ProfileLink";
+import { TintFilters } from "@/components/TintFilters";
+import { LOOKS_SCRIPT } from "@/lib/looks";
 import { DESCRIPTION } from "@/lib/facts";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import "@lichess-org/chessground/assets/chessground.base.css";
@@ -26,17 +30,26 @@ export const viewport: Viewport = { themeColor: "#06071a", colorScheme: "dark" }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${hud.variable} ${display.variable}`}>
+    // The looks script sets the board's colours on <html> before React gets there.
+    <html lang="en" className={`${hud.variable} ${display.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: LOOKS_SCRIPT }} />
+      </head>
       <body>
-        <header>
-          <Link href="/">Arcade Chess</Link>
-          <nav>
-            <Link href="/story">Story</Link>
-            <Link href="/leaderboard">Leaderboard</Link>
-            <ProfileLink />
-          </nav>
-        </header>
-        {children}
+        <TintFilters />
+        <ClerkProvider appearance={CLERK_APPEARANCE} localization={CLERK_LOCALIZATION}>
+          <AccountBridge />
+          <header>
+            <Link href="/">Arcade Chess</Link>
+            <nav>
+              <Link href="/story">Story</Link>
+              <Link href="/leaderboard">Leaderboard</Link>
+              <SignInLink />
+              <ProfileLink />
+            </nav>
+          </header>
+          {children}
+        </ClerkProvider>
       </body>
     </html>
   );

@@ -2,7 +2,9 @@
 
 import { useEffect, type ReactNode } from "react";
 import type { Balance, Color, EndReason, GameResult, PlayerInfo, RatingChange } from "@/shared/protocol";
+import { SignInButton } from "./Account";
 import { PixelBot } from "./PixelBot";
+import { RankProgress } from "./RankEmblem";
 
 /** What happened, told to the winner and to the loser. */
 const WON: Partial<Record<EndReason, string>> = {
@@ -59,10 +61,14 @@ export function GameOver({ result: { winner, reason }, balance, you, player, rat
       <PixelBot {...player} streak={rating?.streak ?? player.streak} mood={{ won: "dance", lost: "cry", drew: "float" }[outcome] as "dance" | "cry" | "float"} />
       <h2>{title}</h2>
       <p>{{ won: WON, lost: LOST, drew: DREW }[outcome][reason]} {balance && STOOD[balance.lead][balance.ahead === you ? 0 : 1]}</p>
-      {rating && (
+      {rating && <RankProgress before={rating.rating - rating.change} after={rating.rating} />}
+      {rating && rating.streak > 1 && <p className="rating">{rating.streak} wins in a row</p>}
+      {player.guest && (
         <p className="rating">
-          Rating {rating.rating} <b className={rating.change < 0 ? "down" : "up"}>{rating.change < 0 ? rating.change : `+${rating.change}`}</b>
-          {rating.streak > 1 && <span>{rating.streak} wins in a row</span>}
+          Guest games aren’t rated.{" "}
+          <SignInButton>
+            <button className="link">Sign in to get a rating and keep badges</button>
+          </SignInButton>
         </p>
       )}
       <div className="controls">

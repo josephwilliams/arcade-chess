@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { WebSocket } from "ws";
+import { makePass, memberToken } from "../lib/pass";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
+
+// Tests sign their players in with this, unless the server under test was given its own.
+process.env.PLAYER_PASS_SECRET ??= "test-secret-for-player-passes-only";
 
 type Of<T extends ServerMessage["t"]> = Extract<ServerMessage, { t: T }>;
 
@@ -11,19 +15,25 @@ export class TestClient {
   private cursors = new Map<string, number>();
   private wake: () => void = () => {};
 
-  private constructor(private socket: WebSocket, readonly token: string) {
+  /** What the server calls this player once signed in: the key to their profile. */
+  readonly member: string;
+
+  private constructor(private socket: WebSocket, readonly token: string, pass: string | undefined) {
+    this.member = memberToken(token);
     socket.on("message", (data) => {
       this.raw.push(data.toString());
       this.received.push(JSON.parse(data.toString()));
       this.wake();
     });
-    this.send({ t: "hello", token });
+    this.send({ t: "hello", token, pass });
   }
 
-  static async connect(url: string, token: string = randomUUID()) {
+  /** Signed in as `token`, unless `guest`. */
+  static async connect(url: string, token: string = randomUUID(), { guest = false, name = null as string | null } = {}) {
+    const pass = guest ? undefined : await makePass({ id: token, name });
     const socket = new WebSocket(url);
     await new Promise((resolve, reject) => socket.once("open", resolve).once("error", reject));
-    return new TestClient(socket, token);
+    return new TestClient(socket, token, pass);
   }
 
   send(message: ClientMessage) {

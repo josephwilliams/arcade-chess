@@ -7,12 +7,15 @@ import { send, subscribe } from "@/lib/socket";
 import { prepareAudio } from "@/lib/sound";
 import { dareFor, today } from "@/shared/dares";
 import { BOT_LEVELS, TIME_CONTROLS, VARIANTS, type BotLevel, type ClientMessage, type LiveGame, type Profile, type TimeControlId, type TopGame, type Variant } from "@/shared/protocol";
+import { rankOf } from "@/shared/ranks";
+import { BOT_PLAYERS, START_RATING } from "@/shared/tuning";
+import { SignInButton } from "./Account";
 import { Blurb } from "./Blurb";
 import { PixelBot } from "./PixelBot";
+import { RankCard, RankEmblem } from "./RankEmblem";
 import { TopBoard } from "./TopBoard";
 
 const ids = Object.keys(TIME_CONTROLS) as TimeControlId[];
-const variants = Object.keys(VARIANTS) as Variant[];
 const LIVE_MS = 8_000;
 
 interface Terms {
@@ -23,8 +26,8 @@ interface Terms {
 /** Where the stylesheet goes to two columns, which is when there's room for the top game. */
 const WIDE = "(width >= 64rem)";
 
-/** `children` go under the panel, after the dare. */
-export function LobbyPanel({ children }: { children: ReactNode }) {
+/** The lobby's tiles. `hero` leads the play tile; `children` are the small print at the bottom. */
+export function LobbyPanel({ hero, children }: { hero: ReactNode; children: ReactNode }) {
   const router = useRouter();
   const [timeControl, setTimeControl] = useState<TimeControlId>("3+0");
   const [variant, setVariant] = useState<Variant>("standard");
@@ -100,17 +103,19 @@ export function LobbyPanel({ children }: { children: ReactNode }) {
   }, [router]);
 
   const terms = { timeControl, variant };
+  const guest = profile ? !profile.member : false;
   const others = live.filter(({ id }) => id !== top?.id);
   const dare = profile && dareFor(today());
   const { done, streak } = profile?.dare ?? { done: false, streak: 0 };
   const days = streak === 1 ? "1 day" : `${streak} days`;
-  const panel = seeking ? (
-    <div className="panel looking">
-      <p role="status">{online ? `Looking for a ${seeking.timeControl}${seeking.variant === "chess960" ? " Chess960" : ""} opponent…` : "Reconnecting…"}</p>
+  const looking = (
+    <div className="looking">
+      <p role="status">{online ? `Looking for a ${seeking?.timeControl}${seeking?.variant === "chess960" ? " Chess960" : ""} opponent…` : "Reconnecting…"}</p>
       <button className="button" onClick={() => seek(null)}>Stop looking</button>
     </div>
-  ) : (
-    <div className="panel">
+  );
+  const choose = (
+    <>
       <fieldset className="times">
         <legend>Minutes + seconds per move</legend>
         {ids.map((id) => (
@@ -120,39 +125,65 @@ export function LobbyPanel({ children }: { children: ReactNode }) {
           </label>
         ))}
       </fieldset>
-      <fieldset className="variants">
-        <legend>{variant === "chess960" ? "Back row shuffled, same for both sides" : "Starting position"}</legend>
-        {variants.map((id) => (
-          <button key={id} className="button" aria-pressed={variant === id} onClick={() => setVariant(id)}>{VARIANTS[id]}</button>
-        ))}
-      </fieldset>
-      <button className="button primary play" onClick={() => seek(terms)}>Find an opponent</button>
-      <button className="button invite-button" onClick={() => start("invite", { t: "create", ...terms })}>{starting === "invite" ? "Starting…" : "Invite a friend"}</button>
-      <Link className="button story-button" href="/story">Story mode: alien invasion</Link>
-      <fieldset className="bots">
-        <legend>Play the bot</legend>
-        {BOT_LEVELS.map((level) => (
-          <button key={level} className="button" onClick={() => start(level, { t: "bot", ...terms, level })}>
-            {starting === level ? "Starting…" : level[0].toUpperCase() + level.slice(1)}
-          </button>
-        ))}
-      </fieldset>
-      {!online && <p className="offline" role="status">Can’t reach the game server. Retrying…</p>}
-    </div>
+      {guest ? (
+        <SignInButton>
+          <button className="button primary play">Find an opponent</button>
+        </SignInButton>
+      ) : (
+        <button className="button primary play" onClick={() => seek(terms)}>Find an opponent</button>
+      )}
+      <div className="pair">
+        {guest ? (
+          <SignInButton>
+            <button className="button">Invite a friend</button>
+          </SignInButton>
+        ) : (
+          <button className="button" onClick={() => start("invite", { t: "create", ...terms })}>{starting === "invite" ? "Starting…" : "Invite a friend"}</button>
+        )}
+        <button
+          className="button"
+          aria-pressed={variant === "chess960"}
+          title="Back row shuffled, the same for both sides"
+          onClick={() => setVariant(variant === "chess960" ? "standard" : "chess960")}
+        >
+          {VARIANTS.chess960}
+        </button>
+      </div>
+    </>
   );
 
   return (
     <>
-      {panel}
-      <TopBoard game={top} />
-      <div className="below">
+      <section className="tile play-tile" aria-label="Play">
+        {hero}
+        {seeking ? looking : choose}
+        {!online && <p className="offline" role="status">Can’t reach the game server. Retrying…</p>}
+      </section>
+      <RankTile profile={profile} timeControl={timeControl} />
+      <section className="tile dare-tile">
         {dare && (
           <Blurb icon="Dares" color={done ? "#6dff8f" : "#ffd400"} title={done ? "Dare done" : "Today’s dare"}>
             {done ? `${days} in a row. New dare tomorrow.` : `${dare.text}.${streak ? ` Keep your ${streak}-day run going.` : ""}`}
           </Blurb>
         )}
-        {children}
-      </div>
+      </section>
+      <Link className="tile story-tile" href="/story">
+        <strong>Story mode</strong>
+        <span>Aliens have invaded. Beat them one board at a time.</span>
+      </Link>
+      <section className="tile bots-tile" aria-labelledby="bots">
+        <h2 id="bots">Play the bot</h2>
+        <div>
+          {BOT_LEVELS.map((level) => (
+            <button key={level} className="button" onClick={() => start(level, { t: "bot", ...terms, level })}>
+              <strong>{starting === level ? "Starting…" : BOT_PLAYERS[level].name}</strong>
+              <small>{level[0].toUpperCase() + level.slice(1)}</small>
+            </button>
+          ))}
+        </div>
+      </section>
+      <TopBoard game={top} />
+      <div className="small-print">{children}</div>
       {others.length > 0 && (
         <section className="live">
           <h2>Watch live</h2>
@@ -173,5 +204,30 @@ export function LobbyPanel({ children }: { children: ReactNode }) {
         </section>
       )}
     </>
+  );
+}
+
+/** Your rank at the clock you've picked, or for a guest, what signing in gets you. */
+function RankTile({ profile, timeControl }: { profile: Profile | null; timeControl: TimeControlId }) {
+  if (!profile) return <section className="tile rank-tile" aria-hidden />;
+  if (!profile.member) {
+    return (
+      <section className="tile rank-tile">
+        <RankEmblem rank={rankOf(START_RATING)} size={72} />
+        <div>
+          <strong>Get a rank</strong>
+          <p>Sign in and play people to climb from Bronze to Arcade Legend.</p>
+          <SignInButton>
+            <button className="button">Sign in</button>
+          </SignInButton>
+        </div>
+      </section>
+    );
+  }
+  const standing = profile.ranked[timeControl];
+  return (
+    <section className="tile rank-tile">
+      <RankCard rating={standing?.rating ?? START_RATING} place={standing?.place} label={standing ? `Your ${timeControl} rank` : `Your ${timeControl} rank, once you play`} size={88} />
+    </section>
   );
 }

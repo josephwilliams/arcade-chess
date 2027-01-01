@@ -18,6 +18,7 @@ import { material, pieceDeeds } from "@/shared/pieces";
 import type { Balance, Color, Find, Fx, GameResult, GameState, RatingChange, ServerMessage } from "@/shared/protocol";
 import { PUZZLE } from "@/shared/tuning";
 import { missionById } from "@/shared/story";
+import { NO_SPAM, SignInButton } from "./Account";
 import { Analysis } from "./Analysis";
 import { AudioButtons } from "./AudioButtons";
 import { Board, type BoardHandle } from "./Board";
@@ -65,7 +66,8 @@ export function GameScreen({ id }: { id: string }) {
   /** How many moves running the blunderer has blundered. */
   const [blunders, setBlunders] = useState(0);
   /** Their blunder has one or two punishing replies, and it's your move to find one. */
-  const [hunting, setHunting] = useState(false);
+  /** Puzzle time: how many moves punish their blunder, or 0 when there's no puzzle on. */
+  const [hunting, setHunting] = useState(0);
   const [bubbles, setBubbles] = useState<Record<Color, Bubble | null>>(NOTHING);
   const [splats, setSplats] = useState<(Splat & { at: Color })[]>([]);
   const [shouts, setShouts] = useState<Shout[]>([]);
@@ -135,7 +137,7 @@ export function GameScreen({ id }: { id: string }) {
     shown.current = next;
     setLine(next);
     setBlunderer(null);
-    setHunting(false);
+    setHunting(0);
     showMove(next, effects.current);
     const mover = next.moves.length % 2 ? "white" : "black";
     const critter = critterOn(next);
@@ -192,7 +194,7 @@ export function GameScreen({ id }: { id: string }) {
         setBlunders(streak.count);
         if (fx.intensity === PUZZLE && fx.side === state?.you && !state.watching) {
           hunted = fx.ply;
-          setHunting(true);
+          setHunting(fx.winners ?? 1);
         }
         chatter(loser === state?.bot ? "ouch" : "gloat");
         if (state?.bot && loser !== state.bot && Math.random() < 0.5) splat(loser, "tomato");
@@ -240,7 +242,7 @@ export function GameScreen({ id }: { id: string }) {
       streak = { side: null, ply: 0, count: 0 };
       setLine(shown.current);
       setBlunderer(null);
-    setHunting(false);
+    setHunting(0);
       effects.current?.reset(captureChain(next.moves, next.start));
       setGame(next);
       if (waiting && next.status === "playing") playSound("ready");
@@ -367,7 +369,7 @@ export function GameScreen({ id }: { id: string }) {
 
   const result = game?.result;
   /** Puzzle time: their blunder has one or two punishing replies, and it's your move. */
-  const huntingNow = hunting && !result;
+  const huntingNow = hunting > 0 && !result;
   useEffect(() => {
     if (!huntingNow) return;
     const beat = setInterval(() => playSound("heartbeat"), 900);
@@ -491,7 +493,8 @@ export function GameScreen({ id }: { id: string }) {
         <Board ref={board} orientation={you} start={game?.start} onMove={onMove} />
         {!rolling && <PieceBadges line={line} orientation={you} history={!mission} players={game?.players ?? null} />}
         <EmojiRain drops={drops} />
-        {status === "waiting" && <Invite />}
+        {huntingNow && <PuzzleBanner winners={hunting} />}
+        {status === "waiting" && (watching ? <JoinWall /> : <Invite />)}
       </Effects>
       {card(other(you))}
       <div className="panel-body">
@@ -543,6 +546,29 @@ export function GameScreen({ id }: { id: string }) {
       ))}
       {mission && result && !watching && <MissionEnd mission={mission} won={result.winner === you} prize={prize} onRetry={() => send({ t: "rematch" })} />}
     </main>
+  );
+}
+
+/** Puzzle time, said so nobody can miss it: it lands big on the board, then waits at the top edge until they move. */
+function PuzzleBanner({ winners }: { winners: number }) {
+  return (
+    <div className="puzzle-banner" role="status">
+      <strong>Puzzle</strong>
+      <span>{winners === 1 ? "One move wins. Find it." : "Two moves win. Find one."}</span>
+    </div>
+  );
+}
+
+/** A guest following an invite: playing people takes an account. Signing in says hello again, and they're seated. */
+function JoinWall() {
+  return (
+    <div className="invite">
+      <h2>Sign in to take this game</h2>
+      <p>{NO_SPAM}</p>
+      <SignInButton>
+        <button className="button primary">Sign in or sign up</button>
+      </SignInButton>
+    </div>
   );
 }
 

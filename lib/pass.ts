@@ -1,0 +1,43 @@
+import { jwtVerify, SignJWT } from "jose";
+
+/**
+ * A signed-in player's pass to the game server: who they are, from Clerk, and their username. The website signs it,
+ * the game server checks it, with a secret only they share. It's short-lived; the browser asks for a new one each time
+ * it connects.
+ */
+export interface Pass {
+  /** Clerk's user id. */
+  id: string;
+  /** Null until they've picked an allowed one. */
+  name: string | null;
+}
+
+const LIFETIME = "10m";
+
+function secret(): Uint8Array | null {
+  const text = process.env.PLAYER_PASS_SECRET;
+  return text ? new TextEncoder().encode(text) : null;
+}
+
+export async function makePass({ id, name }: Pass): Promise<string> {
+  const key = secret();
+  if (!key) throw new Error("PLAYER_PASS_SECRET is not set");
+  return new SignJWT({ name }).setProtectedHeader({ alg: "HS256" }).setSubject(id).setIssuedAt().setExpirationTime(LIFETIME).sign(key);
+}
+
+/** Null for a pass that's forged, expired or malformed, or when this server has no secret to check it with. */
+export async function readPass(pass: string): Promise<Pass | null> {
+  const key = secret();
+  if (!key) return null;
+  try {
+    const { payload } = await jwtVerify(pass, key, { algorithms: ["HS256"] });
+    if (typeof payload.sub !== "string") return null;
+    return { id: payload.sub, name: typeof payload.name === "string" ? payload.name : null };
+  } catch {
+    return null;
+  }
+}
+
+/** The game server's own name for a signed-in player. A guest's browser token can never look like this. */
+export const memberToken = (id: string) => `member:${id}`;
+export const isMember = (token: string | null | undefined): token is string => Boolean(token?.startsWith("member:"));

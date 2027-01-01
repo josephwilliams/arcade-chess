@@ -1,6 +1,7 @@
 /* 16-bit board: Lichess's "pixel" pieces on blue checks. Loaded after chessground's own theme. */
+/* The squares' colours are the player's pick of board (lib/looks.ts). */
 cg-board {
-  background: repeating-conic-gradient(#5a6fc4 0 25%, #cfd9f7 0 50%) 0 0 / 25% 25%;
+  background: repeating-conic-gradient(var(--square-dark, #5a6fc4) 0 25%, var(--square-light, #cfd9f7) 0 50%) 0 0 / 25% 25%;
 }
 
 cg-board square.last-move {
@@ -65,6 +66,19 @@ cg-board square.oc.premove-dest {
 .cg-wrap coords.ranks coord {
   transform: none;
 }
+/* Labels take the other square's colour, so they read on any board. Same selectors as chessground's theme, which this follows. */
+.orientation-white .ranks :nth-child(odd),
+.orientation-white .files :nth-child(even),
+.orientation-black .ranks :nth-child(even),
+.orientation-black .files :nth-child(odd) {
+  color: var(--square-dark, #5a6fc4);
+}
+.orientation-white .ranks :nth-child(even),
+.orientation-white .files :nth-child(odd),
+.orientation-black .ranks :nth-child(odd),
+.orientation-black .files :nth-child(even) {
+  color: var(--square-light, #cfd9f7);
+}
 /* The electric border covers the edge of the board, and would cut these in half. */
 .camera coords {
   display: none;
@@ -109,4 +123,53 @@ cg-board square.oc.premove-dest {
 }
 .cg-wrap piece.king.black {
   background-image: var(--splat, none), url("/piece/bK.svg");
+}
+
+/* Piece colours: an SVG filter per side (components/TintFilters.tsx), or none. */
+.cg-wrap piece.white {
+  filter: var(--tint-white, none);
+}
+.cg-wrap piece.black {
+  filter: var(--tint-black, none);
+}
+
+/* Crisp pieces: cburnett's vector set, for anyone who finds the pixel pieces hard to read. */
+[data-pieces="crisp"] .cg-wrap piece {
+  image-rendering: auto;
+}
+[data-pieces="crisp"] .cg-wrap piece.pawn.white {
+  background-image: var(--splat, none), url("/piece/crisp/wP.svg");
+}
+[data-pieces="crisp"] .cg-wrap piece.knight.white {
+  background-image: var(--splat, none), url("/piece/crisp/wN.svg");
+}
+[data-pieces="crisp"] .cg-wrap piece.bishop.white {
+  background-image: var(--splat, none), url("/piece/crisp/wB.svg");
+}
+[data-pieces="crisp"] .cg-wrap piece.rook.white {
+  background-image: var(--splat, none), url("/piece/crisp/wR.svg");
+}
+[data-pieces="crisp"] .cg-wrap piece.queen.white {
+  background-image: var(--splat, none), url("/piece/crisp/wQ.svg");
+}
+[data-pieces="crisp"] .cg-wrap piece.king.white {
+  background-image: var(--splat, none), url("/piece/crisp/wK.svg");
+}
+[data-pieces="crisp"] .cg-wrap piece.pawn.black {
+  background-image: var(--splat, none), url("/piece/crisp/bP.svg");
+}
+[data-pieces="crisp"] .cg-wrap piece.knight.black {
+  background-image: var(--splat, none), url("/piece/crisp/bN.svg");
+}
+[data-pieces="crisp"] .cg-wrap piece.bishop.black {
+  background-image: var(--splat, none), url("/piece/crisp/bB.svg");
+}
+[data-pieces="crisp"] .cg-wrap piece.rook.black {
+  background-image: var(--splat, none), url("/piece/crisp/bR.svg");
+}
+[data-pieces="crisp"] .cg-wrap piece.queen.black {
+  background-image: var(--splat, none), url("/piece/crisp/bQ.svg");
+}
+[data-pieces="crisp"] .cg-wrap piece.king.black {
+  background-image: var(--splat, none), url("/piece/crisp/bK.svg");
 }

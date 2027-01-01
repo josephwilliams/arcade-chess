@@ -79,12 +79,25 @@ export const PIECES: Item[] = [
   { id: "king", name: "King", badge: "king-mate", how: "Checkmate with a king move" },
 ];
 
+/** Held high, for the rarest things anyone does on a board. */
+export const WEAPONS: Item[] = [
+  { id: "shield", name: "Shield", badge: "flawless-victory", how: "Win without losing anything at all" },
+  { id: "sword", name: "Sword", badge: "family-fork", how: "Fork king, queen and rook with a knight" },
+  { id: "axe", name: "Battle axe", badge: "ultra-combo", how: "Capture on eight moves in a row" },
+  { id: "hammer", name: "War hammer", badge: "queendom", how: "Have three queens at once" },
+  { id: "trident", name: "Trident", badge: "epaulette-mate", how: "Epaulette mate" },
+  { id: "bow", name: "Bow", badge: "anastasia-s-mate", how: "Anastasia's mate" },
+  { id: "mace", name: "Mace", badge: "boden-s-mate", how: "Boden's mate" },
+  { id: "scythe", name: "Scythe", badge: "l-gal-s-mate", how: "Légal's mate" },
+  { id: "staff", name: "Wizard's staff", badge: "no-fear", how: "Do the daily dare seven days running" },
+];
+
 /** The goo a badge unlocks for someone who has only `found` the others. */
 export const gooFrom = (badge: string, found: Record<string, number>) =>
   GOOS.find((goo) => [goo.badge ?? []].flat().includes(badge) && !isUnlocked(goo, found))?.id ?? null;
 
-export type Slot = "goo" | "piece" | "hat" | "dance";
-export const WARDROBE: Record<Slot, Item[]> = { goo: GOOS, piece: PIECES, hat: HATS, dance: DANCES };
+export type Slot = "goo" | "piece" | "hat" | "weapon" | "dance";
+export const WARDROBE: Record<Slot, Item[]> = { goo: GOOS, piece: PIECES, hat: HATS, weapon: WEAPONS, dance: DANCES };
 
 export const isUnlocked = ({ badges = 0, badge }: Item, found: Record<string, number>) =>
   badge ? [badge].flat().some((id) => found[id]) : Object.keys(found).length >= badges;

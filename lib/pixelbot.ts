@@ -13,6 +13,8 @@ export interface Look {
   /** What floats inside a goo. A pawn until they've earned another. */
   piece?: string | null;
   hat?: string | null;
+  /** Only goos hold one. */
+  weapon?: string | null;
   dance?: string | null;
   /** Wins in a row. From two up, it burns. */
   streak?: number;
@@ -26,14 +28,6 @@ export function streakColor(streak: number): [outer: string, inner: string] | nu
   if (streak < 8) return ["#1f8bff", "#9ff0ff"];
   if (streak < 10) return ["#a33bff", "#ffa6ff"];
   return ["#1fdd4b", "#f2ff66"];
-}
-
-/** A robot's body colour, the same first choices `drawBot` makes from its seed. */
-export function robotBody(seed: number): string {
-  const { int } = seeded(seed);
-  const hue = int(0, 359);
-  int(90, 270);
-  return `hsl(${hue} ${int(60, 95)}% ${int(52, 66)}%)`;
 }
 
 /** Draws one frame of a bot. */

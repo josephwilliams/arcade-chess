@@ -216,3 +216,33 @@ export function drawOctopus(ctx: CanvasRenderingContext2D, tick: number, arms: P
   else for (const x of eyes) put(INK, x - 1, faceY + 1, 3);
   put(INK, bandLeft + 2, faceY + 5, 27);
 }
+
+/** The square an avatar shows of him, in his own pixels: the goos' frame, with his head and nearest arms in it. */
+const AVATAR = 84;
+const AVATAR_LEFT = 6;
+const AVATAR_TOP = -18;
+/** His head, for a close-up when the avatar is smaller than its frame. */
+const HEAD: Point = [53, 6];
+let sheet: HTMLCanvasElement | null = null;
+
+/**
+ * Him as a player's picture, at the goos' own pixel size: `size` across shows a close-up of his head, like the goos'.
+ * He waves on his own, and winces when things go badly.
+ */
+export function drawOctopusAvatar(ctx: CanvasRenderingContext2D, tick: number, mood: "float" | "dance" | "panic" | "laugh" | "cry" | "sleep", size: number, seed: number) {
+  sheet ??= Object.assign(document.createElement("canvas"), { width: OCTOPUS_WIDTH + OCTOPUS_BLEED * 2, height: OCTOPUS_HEIGHT + OCTOPUS_BLEED * 2 });
+  // His own loop runs every 60ms; avatars every 90ms. Dancing doubles it, sleep nearly stops it.
+  const at = Math.round(seed % 1000 + tick * 1.5 * { float: 1, dance: 2, panic: 2, laugh: 1.5, cry: 0.6, sleep: 0.2 }[mood]);
+  const moves = { routine: null, shuffle: seed };
+  const dance: Dance = { from: moves, to: moves, since: 0, poked: mood === "dance" || mood === "laugh" ? at : -Infinity };
+  const sheetCtx = sheet.getContext("2d")!;
+  drawOctopus(sheetCtx, at, armPaths(at, dance, null), mood === "panic" || mood === "cry");
+  const n = size < AVATAR ? Math.round(size) : AVATAR;
+  const [left, top] = size < AVATAR ? [HEAD[0] - n / 2, HEAD[1] - n * 0.2] : [AVATAR_LEFT, AVATAR_TOP];
+  if (ctx.canvas.width !== n) ctx.canvas.width = ctx.canvas.height = n;
+  ctx.clearRect(0, 0, n, n);
+  ctx.drawImage(sheet, Math.round(left + OCTOPUS_BLEED), Math.round(top + OCTOPUS_BLEED), n, n, 0, 0, n, n);
+}
+
+/** What he's made of, so what he splatters. */
+export const OCTOPUS_SKIN = SKIN;

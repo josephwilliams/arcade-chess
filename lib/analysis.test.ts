@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { positionAfter } from "@/shared/chess";
-import { finalScore, isBlunder, parseInfo, scoreText } from "./analysis";
+import { finalScore, isBlunder, markOf, parseInfo, scoreText } from "./analysis";
 
 const at = (pawns: number) => ({ pawns, mate: null });
 
@@ -21,4 +21,12 @@ test("a blunder throws a game away, not a lost one or a won one", () => {
   assert.ok(!isBlunder(at(15), at(9), "white"));
   const mated = finalScore(positionAfter("f2f3 e7e5 g2g4 d8h4".split(" ")));
   assert.ok(isBlunder(at(0), mated, "white"));
+});
+
+test("smaller slips get smaller marks, and a fine move gets none", () => {
+  assert.equal(markOf(at(0), at(-3), "white")?.mark, "??");
+  assert.equal(markOf(at(0), at(-1.2), "white")?.mark, "?");
+  assert.equal(markOf(at(0), at(-0.6), "white")?.mark, "?!");
+  assert.equal(markOf(at(0), at(-0.4), "white"), null);
+  assert.equal(markOf(at(0), at(1.2), "black")?.mark, "?");
 });

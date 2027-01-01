@@ -4,6 +4,8 @@ import { dirname } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { STANDARD } from "../shared/chess";
 import { today } from "../shared/dares";
+import { DEFAULT_LOOKS, type LookKind, type Looks } from "../shared/looks";
+import { isMember } from "../lib/pass";
 import { nameFrom } from "../shared/names";
 import type { Color, EndReason, Leader, PastGame, PlayerInfo, Profile, RatingChange, Standing, TimeControlId } from "../shared/protocol";
 import type { Slot } from "../shared/wardrobe";
@@ -23,6 +25,13 @@ interface PlayerRow {
   dance: string | null;
   dare_day: number;
   dare_streak: number;
+  username: string | null;
+  weapon: string | null;
+  board: string | null;
+  pieces: string | null;
+  tint: string | null;
+  /** 1 once signed in. Only members are ranked: the anonymous profiles from before accounts stay off the board. */
+  member: number;
 }
 
 interface GameRow {
@@ -47,11 +56,17 @@ const LATER_COLUMNS = {
   dance: "TEXT",
   dare_day: "INTEGER NOT NULL DEFAULT 0",
   dare_streak: "INTEGER NOT NULL DEFAULT 0",
+  username: "TEXT",
+  member: "INTEGER NOT NULL DEFAULT 0",
+  weapon: "TEXT",
+  board: "TEXT",
+  pieces: "TEXT",
+  tint: "TEXT",
 };
 
 const newSeed = () => randomInt(2 ** 31);
 
-/** Player profiles, badges and finished games. Players are anonymous: the key is a hash of their browser's secret token. */
+/** Player profiles, badges and finished games. The key is a hash of a guest's browser token, or of a member's Clerk id. */
 export class Store {
   private db: DatabaseSync;
   /** Preparing a statement costs more than running it, and the same few run on every move. */
@@ -116,20 +131,29 @@ export class Store {
 
   /** New players get a random name and colour the first time they're looked up. */
   player(token: string): PlayerInfo {
-    return infoOf(this.row(token));
+    const info = infoOf(this.row(token));
+    return isMember(token) ? info : { ...info, guest: true };
+  }
+
+  /** A member's username, from their pass. Null until they've picked an allowed one. */
+  setUsername(token: string, username: string | null) {
+    const row = this.row(token);
+    if (row.username !== username || !row.member) this.prepare("UPDATE players SET username = ?, member = 1 WHERE id = ?").run(username, key(token));
   }
 
   profile(token: string): Profile {
-    const { games, wins, best_streak, dare_day, dare_streak } = this.row(token);
+    const { games, wins, best_streak, dare_day, dare_streak, board, pieces, tint } = this.row(token);
     const day = today();
     return {
       ...this.player(token),
       games,
       wins,
-      ranked: this.ranked(token),
+      ranked: Object.fromEntries(Object.entries(this.ranked(token)).map(([id, standing]) => [id, { ...standing, ...this.placeOf(token, id as TimeControlId) }])),
       bestStreak: best_streak,
       found: this.found(token),
       dare: { done: dare_day === day, streak: dare_day >= day - 1 ? dare_streak : 0 },
+      member: isMember(token),
+      looks: { ...DEFAULT_LOOKS, ...(board && { board }), ...(pieces && { pieces }), ...(tint && { tint }) } as Looks,
     };
   }
 
@@ -150,6 +174,21 @@ export class Store {
     return Object.fromEntries(rows.map(({ time_control, ...standing }) => [time_control, standing]));
   }
 
+  /** `token`'s place in the world at a time control, in the leaderboard's order: only if it's on the board. */
+  placeOf(token: string, timeControl: TimeControlId): { place?: number } {
+    const id = key(token);
+    const mine = this.prepare("SELECT ladder.rating, ladder.wins FROM ladder JOIN players ON players.id = ladder.player WHERE player = ? AND time_control = ? AND players.member = 1").get(id, timeControl) as
+      | { rating: number; wins: number }
+      | undefined;
+    if (!mine) return {};
+    const { place } = this.prepare(`
+        SELECT COUNT(*) + 1 AS place FROM ladder JOIN players ON players.id = ladder.player
+        WHERE time_control = ? AND players.member = 1
+          AND (ladder.rating > ? OR (ladder.rating = ? AND (ladder.wins > ? OR (ladder.wins = ? AND ladder.player < ?))))`)
+      .get(timeControl, mine.rating, mine.rating, mine.wins, mine.wins, id) as { place: number };
+    return place <= LEADERS_SHOWN ? { place } : {};
+  }
+
   /** The best at a time control, then `token`'s own place if it's further down. */
   leaders(token: string, timeControl: TimeControlId): Leader[] {
     const id = key(token);
@@ -157,7 +196,7 @@ export class Store {
         SELECT * FROM (
           SELECT ladder.player, ladder.rating AS ladder_rating, ladder.games AS ladder_games, ladder.wins AS ladder_wins,
             ROW_NUMBER() OVER (ORDER BY ladder.rating DESC, ladder.wins DESC, ladder.player) AS rank
-          FROM ladder WHERE time_control = ?
+          FROM ladder JOIN players ON players.id = ladder.player WHERE time_control = ? AND players.member = 1
         ) JOIN players ON players.id = player
         WHERE rank <= ? OR player = ? ORDER BY rank`)
       .all(timeControl, LEADERS_SHOWN, id) as unknown as (PlayerRow & { player: string; rank: number; ladder_rating: number; ladder_games: number; ladder_wins: number })[];
@@ -180,7 +219,12 @@ export class Store {
 
   wear(token: string, slot: Slot, item: string | null) {
     this.row(token);
-    this.prepare(`UPDATE players SET ${{ goo: "goo", piece: "piece", hat: "hat", dance: "dance" }[slot]} = ? WHERE id = ?`).run(slot === "goo" ? (item ?? "goo") : slot === "piece" ? (item ?? "pawn") : item, key(token));
+    this.prepare(`UPDATE players SET ${{ goo: "goo", piece: "piece", hat: "hat", weapon: "weapon", dance: "dance" }[slot]} = ? WHERE id = ?`).run(slot === "goo" ? (item ?? "goo") : slot === "piece" ? (item ?? "pawn") : item, key(token));
+  }
+
+  look(token: string, kind: LookKind, id: string) {
+    this.row(token);
+    this.prepare(`UPDATE players SET ${{ board: "board", pieces: "pieces", tint: "tint" }[kind]} = ? WHERE id = ?`).run(id, key(token));
   }
 
   /** `ladder` is the time control of a matched game, whose own rating moves instead of the general one. */
@@ -255,5 +299,5 @@ export class Store {
   }
 }
 
-const infoOf = ({ name, bot, rating, goo, piece, hat, dance, streak }: PlayerRow): PlayerInfo => ({ name: nameFrom(name), bot, rating, goo, piece, hat, dance, streak });
+const infoOf = ({ name, username, bot, rating, goo, piece, hat, weapon, dance, streak }: PlayerRow): PlayerInfo => ({ name: username ?? nameFrom(name), bot, rating, goo, piece, hat, weapon, dance, streak });
 const key = (token: string) => createHash("sha256").update(token).digest("hex");

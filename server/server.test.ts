@@ -19,7 +19,12 @@ import { Lobby } from "./lobby";
 import { parseMessage, startServer } from "./server";
 import { Store } from "./store";
 import { TestClient } from "./testClient";
-import { FINISHED_TTL_MS, PUZZLE, TOP_HOLD_MS } from "./tuning";
+import { FINISHED_TTL_MS, LEADERS_SHOWN, PUZZLE, TOP_HOLD_MS } from "./tuning";
+import { randomUUID } from "node:crypto";
+import { makePass, memberToken } from "../lib/pass";
+
+/** Signed-in players, as the server knows them. Guests earn nothing. */
+const [A, B, MINE] = ["a", "b", "my-secret-token"].map(memberToken);
 
 const engines = new Engines(2);
 const store = new Store(":memory:");
@@ -104,7 +109,8 @@ test("Scholar's Mate ends in FATALITY, with no engine data on the wire", async (
   for (const client of [players.white, players.black]) {
     for (const raw of client.raw) {
       const { t, ...rest } = JSON.parse(raw) as ServerMessage;
-      assert.deepEqual(Object.keys(rest).sort(), allowed[t]);
+      // A puzzle also says how many moves win it.
+      assert.deepEqual(Object.keys(rest).filter((key) => t !== "fx" || key !== "winners").sort(), allowed[t]);
       if ("state" in rest) assert.deepEqual(Object.keys(rest.state).sort(), stateKeys);
       if ("finds" in rest) for (const find of rest.finds) assert.deepEqual(Object.keys(find).sort(), ["big", "goo", "group", "id", "isNew", "name"]);
       assert.ok(!raw.includes(players.white.token) && !raw.includes(players.black.token), "no tokens on the wire");
@@ -155,17 +161,17 @@ test("finished games outlive the server's memory and a restart, whatever the sta
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   t.after(() => mock.timers.reset());
   const finish = (game: Game, line: string) => {
-    game.connect(me, "my-secret-token");
+    game.connect(me, MINE);
     line.split(" ").forEach((uci, i) => game.move(me, uci, i + 1));
     game.resign(me);
     assert.equal(game.status, "over");
     return game;
   };
   const terms = { timeControl: "3+2", variant: "standard" } as const;
-  const bot = finish(lobby.playBot("my-secret-token", terms, "easy"), "e2e4 e7e5 g1f3");
-  const mission = finish(lobby.playMission("my-secret-token", missionById("cop")!), "a2a3 a7a6");
-  const aborted = finish(lobby.playBot("my-secret-token", terms, "easy"), "e2e4");
-  const shuffled = lobby.playBot("my-secret-token", { ...terms, variant: "chess960" }, "hard");
+  const bot = finish(lobby.playBot(MINE, terms, "easy"), "e2e4 e7e5 g1f3");
+  const mission = finish(lobby.playMission(MINE, missionById("cop")!), "a2a3 a7a6");
+  const aborted = finish(lobby.playBot(MINE, terms, "easy"), "e2e4");
+  const shuffled = lobby.playBot(MINE, { ...terms, variant: "chess960" }, "hard");
   const first = [...positionAfter([], shuffled.start).allDests()].flatMap(([from, to]) => [...to].map((to) => makeUci({ from, to })))[0];
   finish(shuffled, `${first} ${first.replace(/1/g, "8").replace(/2/g, "7").replace(/3/g, "6").replace(/4/g, "5")}`);
   mock.timers.tick(FINISHED_TTL_MS);
@@ -187,7 +193,7 @@ test("finished games outlive the server's memory and a restart, whatever the sta
   }
   for (const id of [aborted.options.id, "neverwas"]) assert.deepEqual(await askPast(address, id, "join"), [{ t: "error", code: "not_found" }]);
   restarted.close();
-  assert.ok(!readFileSync(path).includes("my-secret-token") && !readFileSync(`${path}-wal`).includes("my-secret-token"), "no tokens on disk");
+  assert.ok(!readFileSync(path).includes(MINE) && !readFileSync(`${path}-wal`).includes(MINE), "no tokens on disk");
 });
 
 test("hanging the queen cracks, taking it explodes", async () => {
@@ -336,7 +342,7 @@ test("story missions open in order, and puzzles are checked on the server", asyn
   human.send({ t: "join", id: (await human.next("created")).id });
   const { state } = await human.next("state");
   assert.deepEqual([state.you, state.bot, state.rated, state.mission], ["white", "black", false, "quarter"]);
-  store.award(human.token, "story:quarter");
+  store.award(human.member, "story:quarter");
   assert.ok(!(await solve(diamond.id, ["f4e5"])).includes("story:diamond"), "not solved yet");
   assert.ok((await solve(diamond.id, diamond.puzzle!.solution.split(" "))).includes("story:diamond"));
 });
@@ -353,7 +359,7 @@ test("surviving and taking a target end a mission", async () => {
         if (m.t === "finds") badges.push(...m.finds.map(({ id }) => id));
       },
     };
-    game.connect(connection, "a");
+    game.connect(connection, A);
     const moves = line.split(" ");
     // Twelve quiet moves each: every pawn one step, then four more.
     if (id === "cop") {
@@ -384,24 +390,40 @@ test("a rating reached in matched games unlocks its goo, and keeps it", () => {
     const finds: string[] = [];
     const black = { send: (m: ServerMessage) => void (m.t === "finds" && m.side === "black" && finds.push(...m.finds.map(({ id }) => id))) };
     const white = { send: () => {} };
-    game.seat("a", "black");
-    game.seat("b", "white");
-    game.connect(black, "a");
-    game.connect(white, "b");
+    game.seat(A, "black");
+    game.seat(B, "white");
+    game.connect(black, A);
+    game.connect(white, B);
     line.split(" ").forEach((uci, i) => game.move(i % 2 ? black : white, uci, i + 1));
     return finds.filter((id) => id.startsWith("rank:"));
   };
   const [win, lose] = ["f2f3 e7e5 g2g4 d8h4", "e2e4 f7f6 d2d4 g7g5 d1h5"];
-  store.recordGame("a", 99, true, "3+0"); // 1299
+  store.recordGame(A, 99, true, "3+0"); // 1299
   assert.deepEqual(play(win, false), []);
   assert.deepEqual(play(win, true), ["rank:1300"]);
   assert.deepEqual(play(lose, true), []);
-  assert.ok(store.standing("a", "3+0").rating < 1300);
+  assert.ok(store.standing(A, "3+0").rating < 1300);
   assert.deepEqual(play(win, true), []);
   const gum = GOOS.find(({ id }) => id === "gum")!;
-  assert.equal(isUnlocked(gum, store.found("a")), true);
-  store.wear("a", "goo", "gum");
-  assert.equal(store.player("a").goo, "gum");
+  assert.equal(isUnlocked(gum, store.found(A)), true);
+  store.wear(A, "goo", "gum");
+  assert.equal(store.player(A).goo, "gum");
+});
+
+test("places in the world follow the leaderboard's order, and stop where it does", () => {
+  const store = new Store(":memory:");
+  const players = Array.from({ length: LEADERS_SHOWN + 2 }, (_, i) => memberToken(`p${i}`));
+  players.forEach((token, i) => {
+    store.setUsername(token, `player${i}`);
+    store.recordGame(token, 500 - i, true, "3+0");
+  });
+  const leaders = store.leaders(players[0], "3+0");
+  assert.deepEqual(players.slice(0, 3).map((token) => store.placeOf(token, "3+0").place), [1, 2, 3]);
+  assert.equal(leaders[1].rank, store.placeOf(players[1], "3+0").place);
+  assert.equal(store.placeOf(players[LEADERS_SHOWN - 1], "3+0").place, LEADERS_SHOWN);
+  assert.deepEqual(store.placeOf(players[LEADERS_SHOWN], "3+0"), {});
+  assert.deepEqual(store.placeOf(players[0], "1+1"), {});
+  assert.equal(store.profile(players[0]).ranked["3+0"]?.place, 1);
 });
 
 test("a goo is announced once, and only to whoever won it", () => {
@@ -411,9 +433,9 @@ test("a goo is announced once, and only to whoever won it", () => {
     const news: Record<Color, (string | null)[]> = { white: [], black: [] };
     const game = new Game({ id: "goo", timeControl: "3+0", engines: idle, store });
     const seats = (["white", "black"] as const).map((color) => {
-      game.seat(color, color);
+      game.seat(memberToken(color), color);
       const connection = { send: (m: ServerMessage) => void (m.t === "finds" && m.side === "white" && news[color].push(...m.finds.flatMap(({ goo }) => goo ?? []))) };
-      game.connect(connection, color);
+      game.connect(connection, memberToken(color));
       return connection;
     });
     line.split(" ").forEach((uci, i) => game.move(seats[i % 2], uci, i + 1));
@@ -422,7 +444,7 @@ test("a goo is announced once, and only to whoever won it", () => {
   const promote = "a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 h7h6";
   assert.deepEqual(play(`${promote} b7a8n`), { white: ["spawn"], black: [] });
   assert.deepEqual(play(`${promote} b7a8r`), { white: [], black: [] });
-  assert.ok(isUnlocked(GOOS.find(({ id }) => id === "spawn")!, store.found("white")));
+  assert.ok(isUnlocked(GOOS.find(({ id }) => id === "spawn")!, store.found(memberToken("white"))));
   assert.deepEqual(play("e2e3 a7a5 d1h5 a8a6 h5a5 h7h5 h2h4 a6h6 a5c7 f7f6 c7d7 e8f7 d7b7 d8d3 b7b8 d3h7 b8c8 f7g6 c8e6"), { white: ["leftovers", "ice"], black: [] });
 });
 
@@ -431,9 +453,9 @@ test("the opening is named for everyone once it's settled, and only once", () =>
     const seen: Record<Color, string[]> = { white: [], black: [] };
     const game = new Game({ id: "opening", timeControl: "3+0", engines: idle });
     const seats = (["white", "black"] as const).map((color) => {
-      game.seat(color, color);
+      game.seat(memberToken(color), color);
       const connection = { send: (m: ServerMessage) => void (m.t === "opening" && seen[color].push(m.name)) };
-      game.connect(connection, color);
+      game.connect(connection, memberToken(color));
       return connection;
     });
     line.split(" ").forEach((uci, i) => game.move(seats[i % 2], uci, i + 1));
@@ -506,7 +528,7 @@ test("ratings move after people's games and after bot games without takebacks", 
     }
     human.send({ t: "resign" });
     const end = await human.next("end");
-    assert.equal(end.ratings?.[you].change, takeback ? undefined : -30);
+    assert.equal(end.ratings?.[you].change, takeback ? undefined : -36);
   }
 });
 
@@ -522,21 +544,21 @@ test("winning streaks grow, earn badges and end with a loss", () => {
         if (m.t === "finds" && m.side === "black") badges.push(...m.finds.map(({ id }) => id));
       },
     };
-    game.connect(connection, "a");
+    game.connect(connection, A);
     const line = win ? "f2f3 e7e5 g2g4 d8h4" : "e2e4 f7f6 d2d4 g7g5 d1h5";
     line.split(" ").forEach((uci, i) => game.move(connection, uci, i + 1));
     return streak;
   });
   assert.deepEqual(streaks, [1, 2, 3, 0]);
   assert.equal(badges.filter((id) => id === "on-fire").length, 1);
-  assert.equal(store.profile("a").bestStreak, 3);
+  assert.equal(store.profile(A).bestStreak, 3);
 });
 
 test("a bot whose browser has gone doesn't lose on time", async () => {
   const game = new Game({ id: "t", timeControl: "1+1", engines: idle, bot: { color: "black", level: "easy" }, clock: { initialMs: 40, incrementMs: 0 } });
   const result = new Promise<ServerMessage>((resolve) => {
     const connection = { send: (m: ServerMessage) => void (m.t === "end" && resolve(m)) };
-    game.connect(connection, "a");
+    game.connect(connection, A);
     ["e2e4", "e7e5", "d2d4"].forEach((uci, i) => game.move(connection, uci, i + 1));
   });
   assert.deepEqual(((await result) as Extract<ServerMessage, { t: "end" }>).result, { winner: null, reason: "aborted" });
@@ -547,9 +569,9 @@ test("running out of time loses", async () => {
   const result = new Promise<ServerMessage>((resolve) => {
     const white = { send: (m: ServerMessage) => void (m.t === "end" && resolve(m)) };
     const black = { send: () => {} };
-    game.seat("a", "white");
-    game.connect(white, "a");
-    game.connect(black, "b");
+    game.seat(A, "white");
+    game.connect(white, A);
+    game.connect(black, B);
     game.move(white, "e2e4", 1);
     game.move(black, "e7e5", 2);
   });
@@ -565,9 +587,9 @@ test("a loss on time says how the board stood, and only once the game is over", 
   await new Promise<void>((resolve) => {
     const white = { send: (m: ServerMessage) => void (seen.push(m), m.t === "end" && resolve()) };
     const black = { send: () => {} };
-    game.seat("a", "white");
-    game.connect(white, "a");
-    game.connect(black, "b");
+    game.seat(A, "white");
+    game.connect(white, A);
+    game.connect(black, B);
     game.move(white, "e2e4", 1);
     game.move(black, "e7e5", 2);
   });
@@ -607,7 +629,8 @@ test("only allowed sites can connect, floods are cut off, and idle connections a
 
   const idler = (await open("https://chess.example"))!;
   const seeker = (await open("https://chess.example"))!;
-  seeker.send(JSON.stringify({ t: "hello", token: "b".repeat(16) }));
+  // Only members can look for a game.
+  seeker.send(JSON.stringify({ t: "hello", token: "b".repeat(16), pass: await makePass({ id: "seeker", name: null }) }));
   seeker.send(JSON.stringify({ t: "seek", timeControl: "3+0", variant: "standard" }));
   assert.equal(await closed(idler), IDLE_CLOSE);
   assert.equal(seeker.readyState, WebSocket.OPEN);
@@ -633,7 +656,7 @@ test("only matched games count for the leaderboard, separately for each time con
   assert.deepEqual(await leaders(black, "3+2"), []);
   black.send({ t: "profile" });
   const { profile } = await black.next("profile");
-  assert.deepEqual([profile.rating, profile.games, profile.ranked], [1200, 1, { "1+1": { rating: 1220, games: 1, wins: 1 } }]);
+  assert.deepEqual([profile.rating, profile.games, profile.ranked], [1200, 1, { "1+1": { rating: 1220, games: 1, wins: 1, place: 1 } }]);
 });
 
 test("the lobby's top game is the strongest one on, and its result stays up for a moment", (t) => {
@@ -644,7 +667,7 @@ test("the lobby's top game is the strongest one on, and its result stays up for 
   const start = (name: string, rating: number) => {
     let id = "";
     const players = [0, 1].map((n) => {
-      const token = `${name}-player-number-${n}`;
+      const token = memberToken(`${name}-player-number-${n}`);
       store.recordGame(token, rating - 1200, true, "3+0");
       return { token, connection: { send: (m) => m.t === "created" && (id = m.id) } as Connection };
     });
@@ -692,12 +715,77 @@ test("the lobby's top game is the strongest one on, and its result stays up for 
   assert.equal(seen.at(-1)!.id, next.id);
 });
 
-test("the leaderboard shows fifty players, plus your own place below them", () => {
+test("the leaderboard shows the top hundred players, plus your own place below them", () => {
   const store = new Store(":memory:");
-  for (let i = 0; i < 60; i++) store.recordGame(`player-${i}`, i, true, "3+0");
-  const top = store.leaders("player-59", "3+0");
-  assert.deepEqual([top.length, top[0].rating, top[0].you, top[49].rank], [50, 1259, true, 50]);
-  const low = store.leaders("player-0", "3+0");
-  assert.deepEqual([low.length, low[50].rank, low[50].you, low[50].rating], [51, 60, true, 1200]);
-  assert.equal(store.leaders("stranger", "3+0").length, 50);
+  const player = (i: number) => memberToken(`player-${i}`);
+  const count = LEADERS_SHOWN + 10;
+  for (let i = 0; i < count; i++) {
+    store.setUsername(player(i), `player_${i}`);
+    store.recordGame(player(i), i, true, "3+0");
+  }
+  const best = 1200 + count - 1;
+  const top = store.leaders(player(count - 1), "3+0");
+  assert.deepEqual([top.length, top[0].rating, top[0].you, top[0].name, top[LEADERS_SHOWN - 1].rank], [LEADERS_SHOWN, best, true, `player_${count - 1}`, LEADERS_SHOWN]);
+  const low = store.leaders(player(0), "3+0");
+  assert.deepEqual([low.length, low[LEADERS_SHOWN].rank, low[LEADERS_SHOWN].you, low[LEADERS_SHOWN].rating], [LEADERS_SHOWN + 1, count, true, 1200]);
+  assert.equal(store.leaders("stranger", "3+0").length, LEADERS_SHOWN);
+  // Ratings from before accounts, kept by a browser token, stay off the board.
+  store.recordGame("an-old-anonymous-browser-token", 500, true, "3+0");
+  assert.equal(store.leaders("stranger", "3+0")[0].rating, best);
+});
+
+test("guests play the bots unrated, can't play people, keep nothing, and can't dress up or start the story", async () => {
+  const guest = await TestClient.connect(url, randomUUID(), { guest: true });
+  const member = await TestClient.connect(url, randomUUID(), { name: "pawn_storm" });
+  guest.send({ t: "create", timeControl: "3+0", variant: "standard" });
+  guest.send({ t: "seek", timeControl: "3+0", variant: "standard" });
+  member.send({ t: "create", timeControl: "3+0", variant: "standard" });
+  const { id } = await member.next("created");
+  member.send({ t: "join", id });
+  guest.send({ t: "join", id });
+  const watching = await guest.next("state");
+  assert.equal(watching.state.watching, true, "a guest following an invite watches");
+  assert.equal(watching.state.status, "waiting", "and the seat stays free for a member");
+  assert.equal(guest.raw.filter((raw) => raw.includes('"t":"created"')).length, 0, "guests can't invite or seek");
+
+  guest.send({ t: "bot", timeControl: "3+0", variant: "standard", level: "easy" });
+  const { id: botGame } = await guest.next("created");
+  guest.send({ t: "join", id: botGame });
+  const { state } = await guest.next("state", (m) => m.state.status === "playing" && !m.state.watching);
+  assert.equal(state.rated, false, "a guest's game against the bot isn't rated");
+  assert.equal(state.players[state.you]!.guest, true);
+  guest.send({ t: "resign" });
+  assert.equal((await guest.next("end")).ratings, null);
+
+  guest.send({ t: "wear", slot: "hat", id: null });
+  guest.send({ t: "reroll", what: "bot" });
+  guest.send({ t: "profile" });
+  const first = (await guest.next("profile")).profile;
+  guest.send({ t: "reroll", what: "bot" });
+  guest.send({ t: "profile" });
+  const { profile } = await guest.next("profile");
+  assert.equal(profile.member, false);
+  assert.equal(profile.bot, first.bot, "no new colours");
+  assert.deepEqual(profile.found, {}, "no badges");
+  const created = () => guest.raw.filter((raw) => raw.includes('"t":"created"')).length;
+  const before = created();
+  guest.send({ t: "story", mission: "quarter" });
+  guest.send({ t: "profile" });
+  await guest.next("profile");
+  assert.equal(created(), before, "no story");
+  guest.close();
+  member.close();
+});
+
+test("a forged pass is a guest, and signing in mid-visit says hello as the member", async () => {
+  const token = randomUUID();
+  const forged = await TestClient.connect(url, token, { guest: true });
+  forged.send({ t: "hello", token, pass: "not.a.pass" });
+  forged.send({ t: "profile" });
+  assert.equal((await forged.next("profile")).profile.member, false);
+  forged.send({ t: "hello", token, pass: await makePass({ id: token, name: "late_joiner" }) });
+  forged.send({ t: "profile" });
+  const { profile } = await forged.next("profile");
+  assert.deepEqual([profile.member, profile.name], [true, "late_joiner"]);
+  forged.close();
 });

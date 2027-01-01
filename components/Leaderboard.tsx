@@ -6,6 +6,7 @@ import { send, subscribe } from "@/lib/socket";
 import { TIME_CONTROLS, type Leader, type TimeControlId } from "@/shared/protocol";
 import { Octopus } from "./Octopus";
 import { PixelBot } from "./PixelBot";
+import { RankName } from "./RankEmblem";
 
 const ids = Object.keys(TIME_CONTROLS) as TimeControlId[];
 
@@ -52,7 +53,7 @@ export function Leaderboard() {
                 {name}{you && " (you)"}
                 <small>{wins} {wins === 1 ? "win" : "wins"} in {games} {games === 1 ? "game" : "games"}</small>
               </span>
-              <strong>{rating}</strong>
+              <strong><RankName rating={rating} place={rank} /></strong>
             </li>
           ))}
         </ol>

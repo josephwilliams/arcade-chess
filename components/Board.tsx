@@ -15,7 +15,8 @@ export interface BoardHandle {
   show(moves: string[], playable: boolean, slideMs?: number): void;
   playPremove(): void;
   /** Points out a move, until the next `show`. */
-  point(uci: string | null): void;
+  /** Arrows for the engine's moves, best first. */
+  point(ucis: string[]): void;
   /** Hides the pieces on these squares for a moment, while something stands in for them. */
   hide(squares: string[], ms: number): void;
 }
@@ -116,6 +117,11 @@ export const Board = memo(function Board({ orientation, start = STANDARD, bothSi
         events: { after: (from, to, { premove }) => latest.current(from, to, premove) },
       },
     });
+    // The engine's best move stands out on any square; its other ideas are fainter and thinner.
+    Object.assign(api.state.drawable.brushes, {
+      best: { key: "best", color: "#3dff7a", opacity: 0.95, lineWidth: 14 },
+      other: { key: "other", color: "#3dff7a", opacity: 0.5, lineWidth: 8 },
+    });
     ground.current = api;
     // With only one move to make, a single tap on either of its squares plays it.
     const wrap = element.current!;
@@ -139,8 +145,10 @@ export const Board = memo(function Board({ orientation, start = STANDARD, bothSi
 
   useEffect(() => ground.current?.set({ orientation }), [orientation]);
 
-  const point = (uci: string | null) =>
-    ground.current?.setAutoShapes(uci ? [{ orig: uci.slice(0, 2) as Key, dest: uci.slice(2, 4) as Key, brush: "green" }] : []);
+  const point = (ucis: string[]) =>
+    ground.current?.setAutoShapes(
+      [...new Set(ucis)].map((uci, i) => ({ orig: uci.slice(0, 2) as Key, dest: uci.slice(2, 4) as Key, brush: i ? "other" : "best" })),
+    );
   function hide(squares: string[], ms: number) {
     const pieces = [...element.current!.querySelectorAll<HTMLElement & { cgKey?: string }>("cg-board piece")].filter((piece) => squares.includes(piece.cgKey!));
     for (const piece of pieces) piece.style.visibility = "hidden";

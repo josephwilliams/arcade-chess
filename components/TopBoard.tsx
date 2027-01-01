@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import type { Color, TopGame } from "@/shared/protocol";
 import { Clock } from "./Clock";
 import { PixelBot } from "./PixelBot";
+import { RankName } from "./RankEmblem";
 
 /** The strongest game being played right now, on a little board. `game` is undefined until the server has said. */
 export function TopBoard({ game }: { game: TopGame | null | undefined }) {
@@ -30,7 +31,7 @@ export function TopBoard({ game }: { game: TopGame | null | undefined }) {
       <div className={`seat ${over && game.winner !== color ? "beaten" : ""}`}>
         <PixelBot {...game.players[color]} />
         <span>{game.players[color].name}</span>
-        <b>{game.players[color].rating}</b>
+        <b><RankName rating={game.players[color].rating} place={game.players[color].place} /></b>
         <Clock ms={game.clocks[color]} running={game.clocks.running === color} warn={false} />
       </div>
     );

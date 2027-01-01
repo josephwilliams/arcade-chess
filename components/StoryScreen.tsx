@@ -10,6 +10,7 @@ import { send, subscribe } from "@/lib/socket";
 import type { Profile } from "@/shared/protocol";
 import { ACTS, CAST, castLook, followUp, isOpen, MISSIONS, partOf, PARTS, type Mission } from "@/shared/story";
 import { GOOS, HATS, DANCES } from "@/shared/wardrobe";
+import { SignInWall } from "./Account";
 import { Cutscene } from "./Cutscene";
 import { PixelBot } from "./PixelBot";
 import { StasisPuzzle } from "./StasisPuzzle";
@@ -52,6 +53,15 @@ export function StoryScreen() {
   }, [router]);
 
   if (!me) return <main className="notice"><h1>Story mode</h1><p>Dialing Port Gambit…</p></main>;
+  // Progress through the missions is kept on an account.
+  if (!me.member) {
+    return (
+      <main className="notice">
+        <h1>Story mode</h1>
+        <SignInWall title="Sign in to save the planet">Aliens are taking Earth one chess game at a time. Sign in to fight them off, and keep your progress.</SignInWall>
+      </main>
+    );
+  }
 
   const { found } = me;
   const isDone = ({ id }: Mission) => Boolean(found[`story:${id}`]);
