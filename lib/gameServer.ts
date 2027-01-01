@@ -5,6 +5,11 @@ import { SENTRY_DSN } from "./sentry";
 export const SANDBOX = "game-server";
 export const PORT = 3001;
 export const HOME = "/vercel";
+/**
+ * Load-tested on Sandbox: 2,000 games at once, a move every 2 seconds each, used 2.8 of 4 vCPUs with 0.5% of
+ * effects late, because searches go quicker while the engines are swamped. 8 vCPUs is the room for more.
+ */
+export const VCPUS = 4;
 /** It sleeps this long after the last connection, and its disk is saved. */
 export const AWAKE_MS = 15 * 60_000;
 
@@ -28,7 +33,8 @@ export async function startGameServer(sandbox: Sandbox, siteUrl: string): Promis
         PORT: String(PORT),
         STOCKFISH_PATH: `${HOME}/stockfish`,
         DATABASE_PATH: `${HOME}/data/arcade.db`,
-        ALLOWED_ORIGINS: siteUrl,
+        // The old address too, for tabs still open on it; it redirects here now.
+        ALLOWED_ORIGINS: [siteUrl, "https://arcade-chess-sigma.vercel.app"].join(","),
         KEEP_AWAKE_URL: `${siteUrl}/api/game-server`,
         SENTRY_DSN: SENTRY_DSN.server,
         SENTRY_ENVIRONMENT: process.env.VERCEL_ENV ?? "production",

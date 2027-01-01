@@ -82,6 +82,9 @@ export class EnginePool {
   /** How many searches have run, and how many of them were quicker ones. */
   readonly counts = { searches: 0, quick: 0 };
 
+  /** Engines in all, running a search, and searches waiting for one. */
+  load = () => ({ size: this.idle.length + this.active.size + this.starting.size, busy: this.active.size, queued: this.queue.length });
+
   /** Resolves to null if the search was dropped or its process died. Runs `busy` instead if it had to wait. */
   search(line: Line, search = EVAL_SEARCH, busy?: Search): Promise<PoolResult | null> {
     return new Promise((resolve) => {
@@ -154,6 +157,9 @@ export class Engines {
     }, 60_000);
     this.reporting.unref();
   }
+
+  /** For the admin dashboard. */
+  stats = () => ({ ...this.pool.load(), ...this.pool.counts });
 
   /** Every move gets a quick search, unless it's the one expected. A move that may be a blunder also gets the puzzle search. */
   analyse = async (line: Line, key: string, before: (Eval | null)[] = []): Promise<Eval | null> => {

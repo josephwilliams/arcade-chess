@@ -1,6 +1,8 @@
 import { trail, who } from "./log";
 import { WebSocketServer, type WebSocket } from "ws";
-import { isMember, memberToken, readForgetPass, readPass } from "../lib/pass";
+import { cpus, loadavg } from "node:os";
+import { isMember, memberToken, readAdminPass, readForgetPass, readPass } from "../lib/pass";
+import type { ServerStats } from "../shared/admin";
 import { EMOTES, THROWABLES } from "../shared/emotes";
 import { isLook, MEMBERS_ONLY } from "../shared/looks";
 import { BOT_LEVELS, IDLE_CLOSE, TIME_CONTROLS, VARIANTS, type ClientMessage, type ServerMessage } from "../shared/protocol";
@@ -41,6 +43,7 @@ export function parseMessage(raw: string): ClientMessage | null {
   const isUci = (value: unknown) => typeof value === "string" && value.length <= 5;
   const valid = {
     forget: () => typeof message.pass === "string" && message.pass.length <= 2048,
+    admin: () => typeof message.pass === "string" && message.pass.length <= 2048,
     hello: () => typeof message.token === "string" && /^[\w-]{16,64}$/.test(message.token) && (message.pass === undefined || (typeof message.pass === "string" && message.pass.length <= 2048)),
     create: () => termsOk,
     seek: () => termsOk,
@@ -176,6 +179,11 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
         })();
         return;
       }
+      if (message.t === "admin") {
+        if (!(await readAdminPass(message.pass))) return socket.close(1008, "Not an admin pass");
+        note("Admin asked for stats");
+        return connection.send({ t: "stats", stats: stats() });
+      }
       if (message.t === "forget") {
         const id = await readForgetPass(message.pass);
         if (!id) return socket.close(1008, "Not a forget pass");
@@ -267,6 +275,37 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
       socket.ping();
     }
   }, Math.min(HEARTBEAT_MS, idleMs));
-  server.on("close", () => clearInterval(heartbeat));
+  // Time awake and CPU used, a minute at a time: what the host bills for.
+  let sample = { at: Date.now(), cpu: process.cpuUsage() };
+  let cpuPercent = 0;
+  const meter = setInterval(() => {
+    const now = { at: Date.now(), cpu: process.cpuUsage() };
+    const cpuMs = (now.cpu.user - sample.cpu.user + now.cpu.system - sample.cpu.system) / 1000;
+    cpuPercent = (100 * cpuMs) / (now.at - sample.at);
+    store.addUsage(now.at - sample.at, cpuMs);
+    sample = now;
+  }, 60_000);
+  meter.unref();
+
+  const stats = (): ServerStats => {
+    const memory = process.memoryUsage();
+    return {
+      at: Date.now(),
+      ...store.stats(),
+      live: { connections: server.clients.size, ...lobby.census() },
+      engines: engines.stats?.() ?? { size: 0, busy: 0, queued: 0, searches: 0, quick: 0 },
+      process: {
+        uptimeS: Math.round(process.uptime()),
+        rssMb: Math.round(memory.rss / 1e6),
+        heapMb: Math.round(memory.heapUsed / 1e6),
+        cpuPercent: Math.round(cpuPercent * 10) / 10,
+        load: loadavg().map((n) => Math.round(n * 100) / 100),
+        cpus: cpus().length,
+        dbMb: Math.round(store.size() * 10) / 10,
+      },
+    };
+  };
+
+  server.on("close", () => (clearInterval(heartbeat), clearInterval(meter)));
   return server;
 }

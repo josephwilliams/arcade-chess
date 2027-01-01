@@ -1,3 +1,4 @@
+import type { ServerStats } from "./admin";
 import type { Start } from "./chess";
 import type { EmoteId, ThrowId } from "./emotes";
 import type { LookKind, Looks } from "./looks";
@@ -217,6 +218,8 @@ export type ClientMessage =
   | { t: "hello"; token: string; pass?: string }
   /** From the website, not a player: an account was deleted. */
   | { t: "forget"; pass: string }
+  /** From the admin dashboard. */
+  | { t: "admin"; pass: string }
   | { t: "create"; timeControl: TimeControlId; variant: Variant }
   | { t: "seek"; timeControl: TimeControlId; variant: Variant }
   | { t: "unseek" }
@@ -246,6 +249,7 @@ export type ClientMessage =
 export type ServerMessage =
   | { t: "created"; id: string }
   | { t: "forgotten" }
+  | { t: "stats"; stats: ServerStats }
   | { t: "state"; state: GameState }
   | { t: "move"; ply: number; uci: string; clocks: Clocks }
   | ({ t: "fx" } & Fx)

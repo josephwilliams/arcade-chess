@@ -1,5 +1,5 @@
 import { createHash, randomInt } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { STANDARD } from "../shared/chess";
@@ -9,6 +9,7 @@ import { isMember } from "../lib/pass";
 import { nameFrom } from "../shared/names";
 import type { Color, EndReason, Leader, PastGame, PlayerInfo, Profile, RatingChange, Standing, TimeControlId } from "../shared/protocol";
 import type { Slot } from "../shared/wardrobe";
+import type { ServerStats } from "../shared/admin";
 import { LEADERS_SHOWN, START_RATING } from "./tuning";
 
 interface PlayerRow {
@@ -77,7 +78,7 @@ export class Store {
     return statement;
   }
 
-  constructor(path = process.env.DATABASE_PATH ?? "data/arcade.db") {
+  constructor(private readonly path = process.env.DATABASE_PATH ?? "data/arcade.db") {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec(`
@@ -120,6 +121,11 @@ export class Store {
         ended_at INTEGER NOT NULL
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS ladder_order ON ladder (time_control, rating DESC, wins DESC, player);
+      CREATE TABLE IF NOT EXISTS usage (
+        day TEXT PRIMARY KEY, -- YYYY-MM-DD, UTC
+        awake_ms INTEGER NOT NULL DEFAULT 0,
+        cpu_ms INTEGER NOT NULL DEFAULT 0
+      ) WITHOUT ROWID;
     `);
     const existing = new Set(this.prepare("SELECT name FROM pragma_table_info('players')").all().map(({ name }) => name));
     for (const [name, type] of Object.entries(LATER_COLUMNS)) {
@@ -249,6 +255,66 @@ export class Store {
     const streak = dare_day === day - 1 ? dare_streak + 1 : 1;
     this.prepare("UPDATE players SET dare_day = ?, dare_streak = ? WHERE id = ?").run(day, streak, key(token));
     return streak;
+  }
+
+  /** Adds time awake and CPU used, to today: what the host bills for. */
+  addUsage(awakeMs: number, cpuMs: number, day = new Date().toISOString().slice(0, 10)) {
+    this.prepare("INSERT INTO usage (day, awake_ms, cpu_ms) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET awake_ms = awake_ms + excluded.awake_ms, cpu_ms = cpu_ms + excluded.cpu_ms")
+      .run(day, Math.round(awakeMs), Math.round(cpuMs));
+  }
+
+  /** The database's side of the admin dashboard. */
+  stats(now = Date.now()): Pick<ServerStats, "players" | "games" | "ratings" | "badges" | "usage"> {
+    const days = Array.from({ length: 30 }, (_, i) => new Date(now - (29 - i) * 86_400_000).toISOString().slice(0, 10));
+    const since = Date.parse(`${days[0]}T00:00:00Z`);
+    const all = <T>(sql: string, ...args: (string | number)[]) => this.prepare(sql).all(...args) as unknown as T[];
+    const one = <T>(sql: string, ...args: (string | number)[]) => this.prepare(sql).get(...args) as unknown as T;
+
+    const players = one<{ total: number; members: number | null }>("SELECT COUNT(*) AS total, SUM(member) AS members FROM players");
+    const { ranked } = one<{ ranked: number }>("SELECT COUNT(DISTINCT player) AS ranked FROM ladder JOIN players ON players.id = ladder.player WHERE players.member = 1");
+    // A robot has no goo: those are the bot games. Story bosses have goos, so story battles count with people.
+    const daily = all<{ day: string; bots: number; total: number }>(
+      `SELECT date(ended_at / 1000, 'unixepoch') AS day, COUNT(*) AS total,
+        SUM(json_extract(players, '$.white.goo') IS NULL OR json_extract(players, '$.black.goo') IS NULL) AS bots
+       FROM games WHERE ended_at >= ? GROUP BY day`,
+      since,
+    );
+    const byDay = new Map(daily.map((row) => [row.day, row]));
+    const counts = (column: string) =>
+      Object.fromEntries(all<{ key: string; n: number }>(`SELECT ${column} AS key, COUNT(*) AS n FROM games GROUP BY ${column} ORDER BY n DESC`).map(({ key, n }) => [key, n]));
+    const recent = all<{ id: string; ended_at: number; players: string; winner: string | null; reason: string; time_control: string; moves: string }>(
+      "SELECT id, ended_at, players, winner, reason, time_control, moves FROM games ORDER BY ended_at DESC LIMIT 25",
+    ).map((row) => {
+      const sides = JSON.parse(row.players) as Record<Color, PlayerInfo>;
+      return { id: row.id, endedAt: row.ended_at, white: sides.white.name, black: sides.black.name, winner: row.winner, reason: row.reason, timeControl: row.time_control, moves: row.moves.match(/[\w-][\w-](?:\.[1-4])?/g)?.length ?? 0 };
+    });
+    const ratings: Record<string, number[]> = {};
+    for (const { time_control, rating } of all<{ time_control: string; rating: number }>(
+      "SELECT time_control, ladder.rating FROM ladder JOIN players ON players.id = ladder.player WHERE players.member = 1",
+    )) (ratings[time_control] ??= []).push(rating);
+    const usage = new Map(all<{ day: string; awake_ms: number; cpu_ms: number }>("SELECT * FROM usage WHERE day >= ?", days[0]).map((row) => [row.day, row]));
+
+    return {
+      players: { total: players.total, members: players.members ?? 0, guests: players.total - (players.members ?? 0), ranked },
+      games: {
+        total: one<{ n: number }>("SELECT COUNT(*) AS n FROM games").n,
+        byDay: days.map((day) => {
+          const row = byDay.get(day);
+          return { day, bots: row?.bots ?? 0, people: (row?.total ?? 0) - (row?.bots ?? 0) };
+        }),
+        byReason: counts("reason"),
+        byTimeControl: counts("time_control"),
+        recent,
+      },
+      ratings,
+      badges: all<{ id: string; players: number }>("SELECT item AS id, COUNT(*) AS players FROM found GROUP BY item ORDER BY players DESC LIMIT 15"),
+      usage: days.map((day) => ({ day, awakeMin: Math.round((usage.get(day)?.awake_ms ?? 0) / 60_000), cpuMin: Math.round((usage.get(day)?.cpu_ms ?? 0) / 60_000) })),
+    };
+  }
+
+  /** Megabytes on disk. */
+  size(): number {
+    return this.path === ":memory:" || !existsSync(this.path) ? 0 : statSync(this.path).size / 1e6;
   }
 
   /**

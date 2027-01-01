@@ -31,7 +31,7 @@ export async function readPass(pass: string): Promise<Pass | null> {
   if (!key) return null;
   try {
     const { payload } = await jwtVerify(pass, key, { algorithms: ["HS256"] });
-    if (typeof payload.sub !== "string" || payload.forget) return null;
+    if (typeof payload.sub !== "string" || payload.forget || payload.admin) return null;
     return { id: payload.sub, name: typeof payload.name === "string" ? payload.name : null };
   } catch {
     return null;
@@ -55,8 +55,26 @@ export async function readForgetPass(pass: string): Promise<string | null> {
   if (!key) return null;
   try {
     const { payload } = await jwtVerify(pass, key, { algorithms: ["HS256"] });
-    return payload.forget === true && typeof payload.sub === "string" ? payload.sub : null;
+    return payload.forget === true && !payload.admin && typeof payload.sub === "string" ? payload.sub : null;
   } catch {
     return null;
+  }
+}
+
+/** Lets the admin dashboard ask the game server for its numbers. Good for a minute, and never as a pass. */
+export async function makeAdminPass(): Promise<string> {
+  const key = secret();
+  if (!key) throw new Error("PLAYER_PASS_SECRET is not set");
+  return new SignJWT({ admin: true }).setProtectedHeader({ alg: "HS256" }).setSubject("admin").setIssuedAt().setExpirationTime("1m").sign(key);
+}
+
+export async function readAdminPass(pass: string): Promise<boolean> {
+  const key = secret();
+  if (!key) return false;
+  try {
+    const { payload } = await jwtVerify(pass, key, { algorithms: ["HS256"] });
+    return payload.admin === true;
+  } catch {
+    return false;
   }
 }

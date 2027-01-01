@@ -36,6 +36,8 @@ import { BOT_PLAYERS, BOT_SPREAD, FIRST_MOVE_MS, FX_DELAY_MS } from "./tuning";
 
 export interface GameEngines {
   analyse(line: Line, key: string, before: (Eval | null)[]): Promise<Eval | null>;
+  /** How busy the engines are, for the admin dashboard. */
+  stats?(): { size: number; busy: number; queued: number; searches: number; quick: number };
 }
 
 /** A connected browser tab. */

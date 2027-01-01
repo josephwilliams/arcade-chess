@@ -2,14 +2,14 @@
  * Puts the current game server on its Vercel Sandbox. Games in progress are lost; profiles are kept.
  *
  *   vercel env pull .env.local --environment development
- *   pnpm deploy:server https://arcade-chess-sigma.vercel.app
+ *   pnpm deploy:server https://arcadechess.org
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Sandbox } from "@vercel/sandbox";
-import { AWAKE_MS, HOME, PORT, SANDBOX, startGameServer } from "../lib/gameServer";
+import { AWAKE_MS, HOME, PORT, SANDBOX, startGameServer, VCPUS } from "../lib/gameServer";
 
 const siteUrl = process.argv[2];
 if (!siteUrl?.startsWith("https://")) throw new Error("Usage: pnpm deploy:server <site URL>");
@@ -19,11 +19,6 @@ const STOCKFISH = {
   sha256: "9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f",
 };
 
-/**
- * Load-tested on Sandbox: 2,000 games at once, a move every 2 seconds each, used 2.8 of 4 vCPUs with 0.5% of
- * effects late, because searches go quicker while the engines are swamped. 8 vCPUs is the room for more.
- */
-const VCPUS = 4;
 
 const out = mkdtempSync(join(tmpdir(), "arcade-chess-server-"));
 const bundle = join(out, "server.mjs");

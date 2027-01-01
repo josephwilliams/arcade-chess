@@ -85,6 +85,19 @@ export class Lobby {
     for (const [key, seek] of this.seeks) if (seek.connection === connection) this.seeks.delete(key);
   }
 
+  /** Everything going on, for the admin dashboard. */
+  census() {
+    const games = [...this.games.values()];
+    const playing = games.filter(({ status }) => status === "playing");
+    return {
+      playing: playing.length,
+      waiting: games.filter(({ status }) => status === "waiting").length,
+      seeking: this.seeks.size,
+      bots: playing.filter(({ options }) => options.bot || options.mission).length,
+      people: playing.filter(({ options }) => !options.bot && !options.mission).length,
+    };
+  }
+
   /** Quick-match games in progress. Invite games stay private to whoever has the link. */
   live(): ServerMessage {
     if (!this.listed || Date.now() >= this.listed.until) {

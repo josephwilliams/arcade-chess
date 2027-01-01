@@ -21,7 +21,7 @@ import { DELETED_NAME, Store } from "./store";
 import { TestClient } from "./testClient";
 import { FINISHED_TTL_MS, LEADERS_SHOWN, PUZZLE, TOP_HOLD_MS } from "./tuning";
 import { randomUUID } from "node:crypto";
-import { makeForgetPass, makePass, memberToken, readForgetPass, readPass } from "../lib/pass";
+import { makeAdminPass, makeForgetPass, makePass, memberToken, readAdminPass, readForgetPass, readPass } from "../lib/pass";
 
 /** Signed-in players, as the server knows them. Guests earn nothing. */
 const [A, B, MINE] = ["a", "b", "my-secret-token"].map(memberToken);
@@ -105,6 +105,7 @@ test("Scholar's Mate ends in FATALITY, with no engine data on the wire", async (
     leaders: ["leaders", "timeControl"],
     error: ["code"],
     forgotten: [],
+    stats: ["stats"],
   };
   const stateKeys = ["advantage", "bot", "clocks", "crowd", "id", "level", "mission", "moves", "players", "rated", "result", "score", "start", "status", "timeControl", "watching", "you"];
   for (const client of [players.white, players.black]) {
@@ -419,6 +420,38 @@ test("the website's webhook reaches the game server and waits until it has forgo
   const { forgetPlayer } = await import("../lib/forget");
   await forgetPlayer(member.token);
   assert.deepEqual(store.found(member.member), {});
+});
+
+test("the admin pass gets the numbers, and nothing else does", async () => {
+  const admin = await TestClient.connect(url, randomUUID(), { guest: true });
+  admin.send({ t: "admin", pass: await makeAdminPass() });
+  const { stats } = await admin.next("stats");
+  assert.ok(stats.players.total >= stats.players.members);
+  assert.equal(stats.games.byDay.length, 30);
+  assert.equal(stats.usage.length, 30);
+  assert.ok(stats.games.total >= stats.games.recent.length);
+  assert.ok(stats.live.connections >= 1);
+  assert.ok(stats.engines.size >= 1);
+  assert.ok(stats.process.rssMb > 0);
+  // Nothing secret goes out: no tokens, seats or passes.
+  assert.doesNotMatch(JSON.stringify(stats), /member:|token|seat|pass/i);
+  admin.close();
+
+  assert.equal(await readPass(await makeAdminPass()), null);
+  assert.equal(await readForgetPass(await makeAdminPass()), null);
+  assert.equal(await readAdminPass(await makePass({ id: "user_1", name: null })), false);
+  assert.equal(await readAdminPass(await makeForgetPass("user_1")), false);
+  const intruder = await TestClient.connect(url, randomUUID(), { name: "snoop" });
+  intruder.send({ t: "admin", pass: await makePass({ id: intruder.token, name: "snoop" }) });
+  assert.equal(await intruder.closed(), 1008);
+});
+
+test("usage adds up by day", () => {
+  const local = new Store(":memory:");
+  local.addUsage(60_000, 1_500);
+  local.addUsage(60_000, 500);
+  const today = local.stats().usage.at(-1)!;
+  assert.deepEqual([today.awakeMin, today.cpuMin], [2, 0]);
 });
 
 test("a forget pass only forgets: it can't sign anyone in, and a player's pass can't forget", async () => {

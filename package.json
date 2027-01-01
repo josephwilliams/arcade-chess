@@ -12,7 +12,7 @@
     "start:server": "tsx --experimental-sqlite server/index.ts",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-sqlite --import tsx --test server/*.test.ts shared/*.test.ts lib/*.test.ts",
+    "test": "node --experimental-sqlite --import tsx --test server/*.test.ts shared/*.test.ts lib/*.test.ts components/admin/*.test.tsx",
     "replay": "tsx scripts/replay.mts",
     "loadtest": "tsx scripts/loadtest.mts"
   },
