@@ -167,7 +167,7 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
       <section className="tile dare-tile">
         {dare && (
           <Blurb icon="Dares" color={done ? "#6dff8f" : "#ffd400"} title={done ? "Dare done" : "Today’s dare"}>
-            {done ? `${days} in a row. New dare tomorrow.` : `${dare.text}.${streak ? ` Keep your ${streak}-day run going.` : ""}`}
+            {done ? `${days} in a row${streak < STAFF_DAYS ? `, ${streak} of ${STAFF_DAYS} toward the Wizard’s staff` : ""}. New dare tomorrow.` : `${dare.text}. ${dareWhy(streak)}`}
           </Blurb>
         )}
       </section>
@@ -179,10 +179,17 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
         </span>
       </Link>
       <section className="tile bots-tile" aria-labelledby="bots">
-        <h2 id="bots">Play the bot</h2>
+        <h2 id="bots">
+          <PixelBot {...BOT_PLAYERS.medium} />
+          Play the bot
+        </h2>
         <div>
-          {BOT_LEVELS.map((level) => (
+          {BOT_LEVELS.map((level, i) => (
             <button key={level} className="button" onClick={() => start(level, { t: "bot", ...terms, level })}>
+              {/* How hard, at a glance: one pip to three. */}
+              <span className="pips" aria-hidden>
+                {BOT_LEVELS.map((_, pip) => <i key={pip} className={pip <= i ? "on" : ""} />)}
+              </span>
               <strong>{starting === level ? "Starting…" : BOT_PLAYERS[level].name}</strong>
               <small>{level[0].toUpperCase() + level.slice(1)}</small>
             </button>
@@ -212,6 +219,16 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
       )}
     </>
   );
+}
+
+/** Days of dares in a row that earn the Wizard's staff. */
+const STAFF_DAYS = 7;
+
+/** What doing today's dare earns. */
+function dareWhy(streak: number): string {
+  if (streak >= STAFF_DAYS) return `Earns a badge, and keeps your ${streak}-day run going.`;
+  if (streak > 0) return `Earns a badge, and makes ${streak + 1} of ${STAFF_DAYS} days toward the Wizard’s staff.`;
+  return `Earns a badge. Do ${STAFF_DAYS} days running for the Wizard’s staff.`;
 }
 
 /** Your rank at the clock you've picked, or for a guest, what signing in gets you. */

@@ -4,7 +4,7 @@ import { makeSanAndPlay, makeSanVariation } from "chessops/san";
 import { parseUci } from "chessops/util";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { finalScore, LINES_SHOWN, markOf, scoreText, winningChance, type Mark, type Score } from "@/lib/analysis";
+import { finalScore, LINES_SHOWN, type Mark, markOf, playedLike, type Score, scoreText, winningChance } from "@/lib/analysis";
 import type { Study } from "@/lib/study";
 import { positionAfter, startPosition, type Line } from "@/shared/chess";
 import type { Color } from "@/shared/protocol";
@@ -102,6 +102,9 @@ export function Analysis({ study }: { study: Study }) {
     [fresh, pos],
   );
 
+  /** How well each side played this game, as a rank, once Stockfish has scored every move. */
+  const like = useMemo(() => ({ white: playedLike(scores, moves.length, "white"), black: playedLike(scores, moves.length, "black") }), [scores, moves.length]);
+
   const strip = (color: Color) => {
     const { name = color === "white" ? "White" : "Black", rating, ...look } = players[color];
     const count = [...blunders].filter((ply) => moverOf(ply) === color).length;
@@ -111,6 +114,11 @@ export function Analysis({ study }: { study: Study }) {
         <strong>{name}</strong>
         {rating !== undefined && <RankName rating={rating} />}
         {count > 0 && <b>{count === 1 ? "1 blunder" : `${count} blunders`}</b>}
+        {like[color] !== null && (
+          <span className="played-like">
+            Played like <RankName rating={like[color]} />
+          </span>
+        )}
       </section>
     );
   };

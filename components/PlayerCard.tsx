@@ -54,7 +54,7 @@ export function PlayerCard({ color, first, isYou, player, mood, clockMs, running
   return (
     <section className={`player ${color} ${isYou ? "you" : "opponent"}`}>
       <div className="avatar">
-        {player ? <PixelBot {...player} streak={streak} mood={bubble?.mood ?? mood} /> : <div className="pixelbot" />}
+        {player ? <PixelBot {...player} streak={streak} mood={bubble?.mood ?? mood} whole /> : <div className="pixelbot" />}
         {fire && (
           <span className="streak tip" tabIndex={0} style={{ color: fire[0] }} data-tip={`${streak} wins in a row`} aria-label={`${streak} wins in a row`}>
             x{streak}
@@ -68,11 +68,12 @@ export function PlayerCard({ color, first, isYou, player, mood, clockMs, running
       </div>
       <div className="who">
         <strong>{player?.name ?? "Waiting…"}</strong>
-        <span>
-          <b>{first ? "1P" : "2P"}</b> {isYou && "You "}
-          {player && <RankName rating={rating?.rating ?? player.rating} place={player.place} />}
-          {score !== null && <b> Won {score}</b>}
+        <span className="tags">
+          <b>{first ? "1P" : "2P"}</b>
+          {isYou && <span>You</span>}
+          {score !== null && <b>Won {score}</b>}
         </span>
+        {player ? <RankName rating={rating?.rating ?? player.rating} place={player.place} size={20} /> : <span />}
         {blunders ? (
           <em className="blunder">{blunders > 1 ? `BLUNDER x${blunders}!` : "BLUNDER!"}</em>
         ) : hunting ? (

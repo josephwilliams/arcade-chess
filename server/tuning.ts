@@ -29,7 +29,6 @@ export const SETTLED_GAMES = 30;
 export const FIRST_MOVE_MS = 30_000;
 export const WAITING_TTL_MS = 30 * 60_000;
 export const FINISHED_TTL_MS = 10 * 60_000;
-export const EMOTE_GAP_MS = 500;
 /** How long the lobby's top game shows its result before the next one comes on. */
 export const TOP_HOLD_MS = 5_000;
 

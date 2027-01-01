@@ -23,11 +23,11 @@ export function RankEmblem({ rank, size = 48, place }: { rank: Pick<Rank, "tier"
 }
 
 /** A rank in a line of text: a small emblem and its name. */
-export function RankName({ rating, place }: { rating: number; place?: number }) {
+export function RankName({ rating, place, size = 14 }: { rating: number; place?: number; size?: number }) {
   const rank = rankOf(rating);
   return (
     <span className="rank-name" title={`${rankLabel(rank, place)}, rating ${rating}`}>
-      <RankEmblem rank={rank} size={14} />
+      <RankEmblem rank={rank} size={size} />
       {rankLabel(rank, place)}
     </span>
   );

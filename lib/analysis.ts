@@ -61,6 +61,29 @@ export function markOf(before: Score, after: Score, mover: Color): Mark | null {
   return MARKS.find((mark) => lost >= mark.lost) ?? null;
 }
 
+/** Evaluations count up to this many pawns either way, as lichess does, so a lost position can't lose much more. */
+const EVAL_CAP = 10;
+/** Too few moves say nothing about how someone plays. */
+export const PLAYED_LIKE_MOVES = 10;
+
+/**
+ * Roughly the rating of someone who plays like this side did: its average loss per move in centipawns, mapped the way
+ * club ratings tend to fall (about 2400 at 25, 1600 at 65, 1100 at 100). Null until every position has a score.
+ */
+export function playedLike(scores: readonly (Score | undefined)[], plies: number, mover: Color): number | null {
+  const capped = (score: Score) => Math.max(-EVAL_CAP, Math.min(EVAL_CAP, score.pawns)) * (mover === "white" ? 1 : -1);
+  let lost = 0;
+  let moves = 0;
+  for (let ply = mover === "white" ? 1 : 2; ply <= plies; ply += 2) {
+    const [before, after] = [scores[ply - 1], scores[ply]];
+    if (!before || !after) return null;
+    lost += Math.max(0, capped(before) - capped(after)) * 100;
+    moves++;
+  }
+  if (moves < PLAYED_LIKE_MOVES) return null;
+  return Math.round((3100 * Math.exp(-0.01 * (lost / moves))) / 10) * 10;
+}
+
 export const isBlunder = (before: Score, after: Score, mover: Color) => markOf(before, after, mover)?.mark === "??";
 
 interface Job {

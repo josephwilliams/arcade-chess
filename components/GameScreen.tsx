@@ -318,12 +318,6 @@ export function GameScreen({ id }: { id: string }) {
           const mine = message.from === state?.you && !state.watching;
           if (mutedRef.current && !mine) return;
           splat(message.at, message.item);
-          // Throw food at a bot and it throws food back.
-          if (mine && state?.bot === message.at) {
-            const { you } = state;
-            const items = Object.keys(THROWABLES) as ThrowId[];
-            setTimeout(() => splat(you, items[Math.floor(Math.random() * items.length)]), 1_100);
-          }
           return;
         }
         case "crowd":

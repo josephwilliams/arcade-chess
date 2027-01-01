@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { positionAfter } from "@/shared/chess";
-import { finalScore, isBlunder, markOf, parseInfo, scoreText } from "./analysis";
+import { finalScore, isBlunder, markOf, parseInfo, playedLike, PLAYED_LIKE_MOVES, scoreText } from "./analysis";
 
 const at = (pawns: number) => ({ pawns, mate: null });
 
@@ -30,3 +30,20 @@ test("smaller slips get smaller marks, and a fine move gets none", () => {
   assert.equal(markOf(at(0), at(-0.4), "white"), null);
   assert.equal(markOf(at(0), at(1.2), "black")?.mark, "?");
 });
+
+test("a side that loses nothing played like a master, one that bleeds pawns like a beginner", () => {
+  const plies = PLAYED_LIKE_MOVES * 2;
+  const even = Array.from({ length: plies + 1 }, () => ({ pawns: 0, mate: null }));
+  assert.equal(playedLike(even, plies, "white"), 3100);
+  // White drops a pawn every move; Black's moves keep the score where White left it, so Black loses nothing.
+  const bleeding = Array.from({ length: plies + 1 }, (_, ply) => ({ pawns: -Math.ceil(ply / 2), mate: null }));
+  assert.equal(playedLike(bleeding, plies, "white"), 1140);
+  assert.equal(playedLike(bleeding, plies, "black"), 3100);
+  // Walking into mate on White's last move costs ten pawns, not a hundred: 1000 over ten moves is 100 a move.
+  const thrown = even.map((score, ply) => (ply >= plies - 1 ? { pawns: -100, mate: 1 } : score));
+  assert.equal(playedLike(thrown, plies, "white"), 1140);
+  // Not yet scored, or too short to say.
+  assert.equal(playedLike([...even.slice(0, 5), undefined, ...even.slice(6)], plies, "white"), null);
+  assert.equal(playedLike(even.slice(0, 7), 6, "white"), null);
+});
+

@@ -396,9 +396,20 @@
     }
   }
   .bots-tile {
+    /* The buttons take whatever height the row gives the card. */
+    grid-template-rows: auto 1fr;
+    align-content: stretch;
+
     h2 {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
       color: var(--bright);
       font-size: 1.75rem;
+
+      .pixelbot {
+        width: 2.25rem;
+      }
     }
     > div {
       display: grid;
@@ -407,11 +418,27 @@
     }
     .button {
       display: grid;
+      grid-template-rows: 1fr auto auto;
       justify-items: start;
       gap: 0.15rem;
       padding: 0.8rem 1rem;
       border-radius: 1rem;
       text-align: left;
+    }
+    .pips {
+      display: flex;
+      align-self: start;
+      gap: 0.2rem;
+      margin-bottom: 0.5rem;
+
+      i {
+        width: 0.45rem;
+        height: 0.45rem;
+        background: rgb(255 255 255 / 0.18);
+      }
+      .on {
+        background: var(--yellow);
+      }
     }
     strong {
       font-weight: 400;
@@ -1709,14 +1736,23 @@
       font-size: 1.5rem;
       font-weight: 400;
     }
+    /* 1P, You and the head-to-head score, on one line of their own. */
+    .tags {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    > .rank-name {
+      display: flex;
+    }
     /* Keeps its row when empty, so the card never changes height. */
     &::after {
       content: "";
-      grid-area: 3 / 1;
+      grid-area: 4 / 1;
       height: 1.6rem;
     }
     em {
-      grid-area: 3 / 1;
+      grid-area: 4 / 1;
       color: var(--yellow);
       font-style: normal;
       animation: show-briefly 3s forwards;
@@ -1752,6 +1788,11 @@
     width: 5.25rem;
     aspect-ratio: 1;
     image-rendering: pixelated;
+  }
+  /* The octopus, arms and all: wider than a goo, as tall as the arms need. */
+  .pixelbot.whole {
+    width: 7.5rem;
+    aspect-ratio: 2;
   }
 
   .panel-body {
@@ -1876,6 +1917,9 @@
     }
     .player .pixelbot {
       width: 3.75rem;
+    }
+    .player .pixelbot.whole {
+      width: 5.5rem;
     }
     .bubble {
       left: 4.25rem;

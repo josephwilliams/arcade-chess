@@ -4,7 +4,7 @@ import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { cpus, loadavg } from "node:os";
 import { isMember, memberToken, readAdminPass, readForgetPass, readPass } from "../lib/pass";
 import type { ServerStats } from "../shared/admin";
-import { EMOTES, THROWABLES } from "../shared/emotes";
+import { EMOTES, tauntSent, tauntWait, THROWABLES } from "../shared/emotes";
 import { isLook, MEMBERS_ONLY } from "../shared/looks";
 import { BOT_LEVELS, IDLE_CLOSE, TIME_CONTROLS, VARIANTS, type ClientMessage, type ServerMessage } from "../shared/protocol";
 import { solves } from "../shared/stasis";
@@ -13,7 +13,6 @@ import { isUnlocked, WARDROBE } from "../shared/wardrobe";
 import type { Connection, Game, GameEngines } from "./game";
 import { Lobby } from "./lobby";
 import type { Store } from "./store";
-import { EMOTE_GAP_MS } from "./tuning";
 
 const HEARTBEAT_MS = 30_000;
 /** Connections that aren't playing, waiting or searching are let go after this long, so the host can sleep. */
@@ -149,7 +148,7 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
     /** Who this is: a member once their pass checks out, otherwise a guest known by their browser's token. */
     let identity: Promise<string> | null = null;
     let current: Game | null = null;
-    let lastEmote = 0;
+    let taunts: number[] = [];
     let lastMessage = Date.now();
     let allowance = RATE.burst;
     /** False once this connection has sent too much, too fast. */
@@ -291,8 +290,9 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
           return current?.rematch(connection);
         case "emote":
         case "throw": {
-          if (Date.now() - lastEmote < EMOTE_GAP_MS) return;
-          lastEmote = Date.now();
+          const now = Date.now();
+          if (tauntWait(taunts, now) > 0) return;
+          taunts = tauntSent(taunts, now);
           return message.t === "emote" ? current?.emote(connection, message.id) : current?.throw(connection, message.item, message.at);
         }
         case "wear": {

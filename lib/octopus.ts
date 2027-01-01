@@ -221,6 +221,8 @@ export function drawOctopus(ctx: CanvasRenderingContext2D, tick: number, arms: P
 const AVATAR = 84;
 const AVATAR_LEFT = 6;
 const AVATAR_TOP = -18;
+/** All of him, arms at full reach included, for a frame twice as wide as it is tall. */
+const WHOLE = { left: -10, top: -12, width: 172, height: 86 };
 /** His head, for a close-up when the avatar is smaller than its frame. */
 const HEAD: Point = [53, 6];
 let sheet: HTMLCanvasElement | null = null;
@@ -229,7 +231,7 @@ let sheet: HTMLCanvasElement | null = null;
  * Him as a player's picture, at the goos' own pixel size: `size` across shows a close-up of his head, like the goos'.
  * He waves on his own, and winces when things go badly.
  */
-export function drawOctopusAvatar(ctx: CanvasRenderingContext2D, tick: number, mood: "float" | "dance" | "panic" | "laugh" | "cry" | "sleep", size: number, seed: number) {
+export function drawOctopusAvatar(ctx: CanvasRenderingContext2D, tick: number, mood: "float" | "dance" | "panic" | "laugh" | "cry" | "sleep", size: number, seed: number, whole = false) {
   sheet ??= Object.assign(document.createElement("canvas"), { width: OCTOPUS_WIDTH + OCTOPUS_BLEED * 2, height: OCTOPUS_HEIGHT + OCTOPUS_BLEED * 2 });
   // His own loop runs every 60ms; avatars every 90ms. Dancing doubles it, sleep nearly stops it.
   const at = Math.round(seed % 1000 + tick * 1.5 * { float: 1, dance: 2, panic: 2, laugh: 1.5, cry: 0.6, sleep: 0.2 }[mood]);
@@ -237,6 +239,13 @@ export function drawOctopusAvatar(ctx: CanvasRenderingContext2D, tick: number, m
   const dance: Dance = { from: moves, to: moves, since: 0, poked: mood === "dance" || mood === "laugh" ? at : -Infinity };
   const sheetCtx = sheet.getContext("2d")!;
   drawOctopus(sheetCtx, at, armPaths(at, dance, null), mood === "panic" || mood === "cry");
+  if (whole) {
+    const { left, top, width, height } = WHOLE;
+    if (ctx.canvas.width !== width) Object.assign(ctx.canvas, { width, height });
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(sheet, left + OCTOPUS_BLEED, top + OCTOPUS_BLEED, width, height, 0, 0, width, height);
+    return;
+  }
   const n = size < AVATAR ? Math.round(size) : AVATAR;
   const [left, top] = size < AVATAR ? [HEAD[0] - n / 2, HEAD[1] - n * 0.2] : [AVATAR_LEFT, AVATAR_TOP];
   if (ctx.canvas.width !== n) ctx.canvas.width = ctx.canvas.height = n;

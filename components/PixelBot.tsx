@@ -6,7 +6,8 @@ import { drawOctopusAvatar } from "@/lib/octopus";
 import { BOT_SIZE, type Look, type Mood } from "@/lib/pixelbot";
 
 /** A goo, for players and the story's cast, or the octopus for bots. */
-export function PixelBot({ bot, goo, piece, hat, weapon, dance, streak, mood = "float", still = false }: Look & { mood?: Mood; still?: boolean }) {
+/** `whole` shows all of the octopus, arms and all, in a wider frame, where there's room for it. */
+export function PixelBot({ bot, goo, piece, hat, weapon, dance, streak, mood = "float", still = false, whole = false }: Look & { mood?: Mood; still?: boolean; whole?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const element = canvas.current!;
@@ -16,7 +17,7 @@ export function PixelBot({ bot, goo, piece, hat, weapon, dance, streak, mood = "
     const draw = () => {
       const size = element.clientWidth;
       if (!size) return;
-      if (!goo) return drawOctopusAvatar(ctx, tick++, mood, size, bot);
+      if (!goo) return drawOctopusAvatar(ctx, tick++, mood, size, bot, whole);
       drawGoo(ctx, look, tick++, mood, size);
     };
     // Only what's on the screen moves. This also draws it the first time it's seen.
@@ -33,6 +34,6 @@ export function PixelBot({ bot, goo, piece, hat, weapon, dance, streak, mood = "
       observer.disconnect();
       clearInterval(timer);
     };
-  }, [bot, goo, piece, hat, weapon, dance, streak, mood, still]);
-  return <canvas ref={canvas} className="pixelbot" width={BOT_SIZE} height={BOT_SIZE} aria-hidden />;
+  }, [bot, goo, piece, hat, weapon, dance, streak, mood, still, whole]);
+  return <canvas ref={canvas} className={whole && !goo ? "pixelbot whole" : "pixelbot"} width={BOT_SIZE} height={BOT_SIZE} aria-hidden />;
 }
