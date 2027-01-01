@@ -6,7 +6,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { send, subscribe } from "@/lib/socket";
 import { prepareAudio } from "@/lib/sound";
 import { DARE_RUNS, dareFor, nextDareRun, today } from "@/shared/dares";
-import { castLook } from "@/shared/story";
 import { BOT_LEVELS, TIME_CONTROLS, VARIANTS, type BotLevel, type ClientMessage, type LiveGame, type Profile, type TimeControlId, type TopGame, type Variant } from "@/shared/protocol";
 import { rankOf } from "@/shared/ranks";
 import { BOT_PLAYERS, START_RATING } from "@/shared/tuning";
@@ -172,7 +171,8 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
         {dare && profile?.member && <DareRun streak={streak} />}
       </section>
       <Link className="tile story-tile" href="/story">
-        <PixelBot {...castLook("zorp")} />
+        {/* You, as you look right now: the story is yours to play. */}
+        {profile ? <PixelBot {...profile} /> : <div className="pixelbot" />}
         <span>
           <strong>Story mode</strong>
           <span>Aliens have invaded. Beat them one board at a time.</span>
