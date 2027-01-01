@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { wakeGameServer } from "@/lib/gameServer";
 import { SITE_URL } from "@/lib/site";
 
@@ -20,6 +21,8 @@ export async function POST() {
   try {
     return Response.json({ url: await current.url }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    // Sentry emails on a new issue: this is the alert that the game server is down.
+    Sentry.captureException(error, { tags: { alert: "game-server-down" } });
     console.error("Game server unavailable:", error);
     return Response.json({ error: "The game server isn't ready" }, { status: 503 });
   }
