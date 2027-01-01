@@ -116,15 +116,18 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
   );
   const choose = (
     <>
-      <fieldset className="times">
-        <legend>Minutes + seconds per move</legend>
-        {ids.map((id) => (
-          <label key={id}>
-            <input type="radio" name="time" checked={timeControl === id} onChange={() => setTimeControl(id)} />
-            <span>{id}</span>
-          </label>
-        ))}
-      </fieldset>
+      {/* The label sits above the box, not on its edge as a legend would. */}
+      <div className="time-choice">
+        <span id="time-choice-label">Minutes + seconds per move</span>
+        <fieldset className="times" aria-labelledby="time-choice-label">
+          {ids.map((id) => (
+            <label key={id}>
+              <input type="radio" name="time" checked={timeControl === id} onChange={() => setTimeControl(id)} />
+              <span>{id}</span>
+            </label>
+          ))}
+        </fieldset>
+      </div>
       {guest ? (
         <SignInButton>
           <button className="button primary play">Find an opponent</button>

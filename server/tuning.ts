@@ -18,9 +18,10 @@ export const CACHE_SIZE = 50_000;
 
 export { NUMBERED as LEADERS_SHOWN } from "../shared/ranks";
 
-// Ratings (Elo). New players move faster until their rating settles.
+// Ratings (Elo). New players start at the bottom and move fast, as on lichess: K starts at K_FIRST and eases down to
+// K_SETTLED over their first SETTLED_GAMES, so a strong player climbs to their level in twenty-odd wins.
 export const MIN_RATING = 100;
-export const K_NEW = 40;
+export const K_FIRST = 200;
 export const K_SETTLED = 20;
 export const SETTLED_GAMES = 30;
 

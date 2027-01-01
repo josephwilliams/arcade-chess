@@ -148,7 +148,7 @@ export function PlayerScreen({ name, feats }: Props) {
                   vs{" "}
                   {game.opponentPage ? <Link href={`/player/${encodeURIComponent(game.opponent.name)}`}>{game.opponent.name}</Link> : game.opponent.name}
                   <small>
-                    By {HOW[game.reason]} · {Math.ceil(game.moves / 2)} moves · {game.timeControl}
+                    By {HOW[game.reason]} · {Math.ceil(game.moves / 2)} {Math.ceil(game.moves / 2) === 1 ? "move" : "moves"} · {game.timeControl}
                     {game.chess960 && " · Chess960"} · {when(game.endedAt)}
                   </small>
                 </span>

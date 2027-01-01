@@ -150,6 +150,8 @@ export class Store {
       CREATE INDEX IF NOT EXISTS games_black ON games (black_player, ended_at) WHERE black_player IS NOT NULL;
       CREATE INDEX IF NOT EXISTS players_username ON players (username COLLATE NOCASE) WHERE member = 1;
     `);
+    // The start moved to the bottom of the ladder: anyone yet to finish a game starts there too.
+    this.prepare("UPDATE players SET rating = ? WHERE games = 0 AND rating <> ?").run(START_RATING, START_RATING);
     // Mitosis became Moat.
     this.db.exec("UPDATE players SET goo = 'moat' WHERE goo = 'mitosis'");
   }

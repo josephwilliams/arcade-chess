@@ -19,7 +19,12 @@ import { Lobby } from "./lobby";
 import { clientAddress, MAX_PER_ADDRESS, parseMessage, startServer } from "./server";
 import { DELETED_NAME, Store } from "./store";
 import { TestClient } from "./testClient";
-import { FINISHED_TTL_MS, LEADERS_SHOWN, PUZZLE, TOP_HOLD_MS } from "./tuning";
+import { FINISHED_TTL_MS, K_FIRST, LEADERS_SHOWN, PUZZLE, TOP_HOLD_MS } from "./tuning";
+import { BOT_PLAYERS, START_RATING } from "../shared/tuning";
+import { eloChange } from "./elo";
+
+/** A first game between two newcomers moves each by half the first K. */
+const FIRST_SWING = K_FIRST / 2;
 import { randomUUID } from "node:crypto";
 import { makeAdminPass, makeForgetPass, makePass, memberToken, readAdminPass, readForgetPass, readPass } from "../lib/pass";
 
@@ -147,7 +152,7 @@ test("a game can be analysed only once it's over, and what's sent holds no secre
   assert.deepEqual(Object.keys(game).sort(), ["endedAt", "id", "moves", "players", "result", "start", "timeControl", "view"]);
   assert.deepEqual(unpackMoves(game.moves, game.start), "e2e4 e7e5 g1f3 d8g5".split(" "));
   assert.deepEqual(game.result, { winner: "white", reason: "resign" });
-  assert.equal(game.players.white.rating, 1200, "before it moved");
+  assert.equal(game.players.white.rating, START_RATING, "before it moved");
   white.send({ t: "profile" });
   const info = Object.keys((await white.next("profile")).profile);
   for (const player of Object.values(game.players)) assert.ok(Object.keys(player).every((key) => info.includes(key)), "only a player's public look");
@@ -645,7 +650,7 @@ test("a rating reached in matched games unlocks its goo, and keeps it", () => {
     return finds.filter((id) => id.startsWith("rank:"));
   };
   const [win, lose] = ["f2f3 e7e5 g2g4 d8h4", "e2e4 f7f6 d2d4 g7g5 d1h5"];
-  store.recordGame(A, 99, true, "3+0"); // 1299
+  store.recordGame(A, 1299 - START_RATING, true, "3+0"); // 1299
   assert.deepEqual(play(win, false), []);
   assert.deepEqual(play(win, true), ["rank:1300"]);
   assert.deepEqual(play(lose, true), []);
@@ -778,10 +783,10 @@ test("ratings move after people's games and after bot games without takebacks", 
   const { white, black } = await newGame();
   await play({ white, black }, "f2f3 e7e5 g2g4 d8h4");
   const { ratings } = await white.next("end");
-  assert.deepEqual(ratings, { white: { rating: 1180, change: -20, streak: 0 }, black: { rating: 1220, change: 20, streak: 1 } });
+  assert.deepEqual(ratings, { white: { rating: START_RATING - FIRST_SWING, change: -FIRST_SWING, streak: 0 }, black: { rating: START_RATING + FIRST_SWING, change: FIRST_SWING, streak: 1 } });
   black.send({ t: "reroll", what: "bot" });
   const { profile } = await black.next("profile");
-  assert.deepEqual([profile.rating, profile.games, profile.wins], [1220, 1, 1]);
+  assert.deepEqual([profile.rating, profile.games, profile.wins], [START_RATING + FIRST_SWING, 1, 1]);
   assert.ok(profile.found["fool-s-mate"]);
 
   for (const takeback of [false, true]) {
@@ -794,7 +799,7 @@ test("ratings move after people's games and after bot games without takebacks", 
     }
     human.send({ t: "resign" });
     const end = await human.next("end");
-    assert.equal(end.ratings?.[you].change, takeback ? undefined : -36);
+    assert.equal(end.ratings?.[you].change, takeback ? undefined : eloChange(START_RATING, BOT_PLAYERS.easy.rating, 0, 0));
   }
 });
 
@@ -917,12 +922,12 @@ test("only matched games count for the leaderboard, separately for each time con
   await play({ white, black }, "f2f3 e7e5 g2g4 d8h4");
   await black.next("end");
   const board = await leaders(black, "1+1");
-  assert.deepEqual(board.map(({ rank, rating, games, wins, you }) => [rank, rating, games, wins, you]), [[1, 1220, 1, 1, true], [2, 1180, 1, 0, false]]);
+  assert.deepEqual(board.map(({ rank, rating, games, wins, you }) => [rank, rating, games, wins, you]), [[1, START_RATING + FIRST_SWING, 1, 1, true], [2, START_RATING - FIRST_SWING, 1, 0, false]]);
   assert.ok(!JSON.stringify(board).includes(createHash("sha256").update(white.token).digest("hex")), "no ids on the wire");
   assert.deepEqual(await leaders(black, "3+2"), []);
   black.send({ t: "profile" });
   const { profile } = await black.next("profile");
-  assert.deepEqual([profile.rating, profile.games, profile.ranked], [1200, 1, { "1+1": { rating: 1220, games: 1, wins: 1, place: 1 } }]);
+  assert.deepEqual([profile.rating, profile.games, profile.ranked], [START_RATING, 1, { "1+1": { rating: START_RATING + FIRST_SWING, games: 1, wins: 1, place: 1 } }]);
 });
 
 test("the lobby's top game is the strongest one on, and its result stays up for a moment", (t) => {
@@ -934,7 +939,7 @@ test("the lobby's top game is the strongest one on, and its result stays up for 
     let id = "";
     const players = [0, 1].map((n) => {
       const token = memberToken(`${name}-player-number-${n}`);
-      store.recordGame(token, rating - 1200, true, "3+0");
+      store.recordGame(token, rating - START_RATING, true, "3+0");
       return { token, connection: { send: (m) => m.t === "created" && (id = m.id) } as Connection };
     });
     for (const { token, connection } of players) lobby.seek(token, connection, { timeControl: "3+0", variant: "standard" });
@@ -989,11 +994,11 @@ test("the leaderboard shows the top hundred players, plus your own place below t
     store.setUsername(player(i), `player_${i}`);
     store.recordGame(player(i), i, true, "3+0");
   }
-  const best = 1200 + count - 1;
+  const best = START_RATING + count - 1;
   const top = store.leaders(player(count - 1), "3+0");
   assert.deepEqual([top.length, top[0].rating, top[0].you, top[0].name, top[LEADERS_SHOWN - 1].rank], [LEADERS_SHOWN, best, true, `player_${count - 1}`, LEADERS_SHOWN]);
   const low = store.leaders(player(0), "3+0");
-  assert.deepEqual([low.length, low[LEADERS_SHOWN].rank, low[LEADERS_SHOWN].you, low[LEADERS_SHOWN].rating], [LEADERS_SHOWN + 1, count, true, 1200]);
+  assert.deepEqual([low.length, low[LEADERS_SHOWN].rank, low[LEADERS_SHOWN].you, low[LEADERS_SHOWN].rating], [LEADERS_SHOWN + 1, count, true, START_RATING]);
   assert.equal(store.leaders("stranger", "3+0").length, LEADERS_SHOWN);
   // Ratings from before accounts, kept by a browser token, stay off the board.
   store.recordGame("an-old-anonymous-browser-token", 500, true, "3+0");

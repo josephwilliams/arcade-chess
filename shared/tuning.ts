@@ -45,4 +45,5 @@ export const BOT_PLAYERS: Record<BotLevel, PlayerInfo> = {
 /** How far a bot's rating can wander from game to game, either way, so no two hard games feel the same. */
 export const BOT_SPREAD: Record<BotLevel, number> = { easy: 0, medium: 0, hard: 50 };
 
-export const START_RATING = 1200;
+/** A quarter of the way into Bronze I: everyone starts at the bottom of the ladder. */
+export const START_RATING = 700;

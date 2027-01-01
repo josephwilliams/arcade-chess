@@ -285,9 +285,14 @@
       border-radius: 1.1rem;
       background: var(--bg);
     }
-    legend {
-      padding-bottom: 0.5rem;
-      font-size: 1.25rem;
+    .time-choice {
+      display: grid;
+      gap: 0.5rem;
+
+      > span {
+        padding-left: 0.4rem;
+        font-size: 1.25rem;
+      }
     }
     .times span {
       border-radius: 0.8rem;
@@ -458,14 +463,19 @@
       overflow: hidden;
       border-radius: 1.5rem;
       display: grid;
-      grid-template-columns: 10rem minmax(0, 1fr);
+      grid-template-columns: 8.5rem minmax(0, 1fr);
+      gap: 0.75rem;
+      padding: 0.75rem;
       background: var(--box);
       font-size: 1.125rem;
       line-height: 1.1;
 
+      /* Inside the tile, with corners of its own, so the tile's rounding doesn't clip it. */
       .cg-wrap {
-        width: 10rem;
-        height: 10rem;
+        width: 8.5rem;
+        height: 8.5rem;
+        overflow: hidden;
+        border-radius: 0.6rem;
       }
       &:not(.on) .cg-wrap {
         opacity: 0.5;
@@ -473,7 +483,6 @@
       > div:last-child {
         display: grid;
         align-content: space-between;
-        padding: 0.5rem 0.75rem;
       }
       .seat {
         display: flex;

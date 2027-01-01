@@ -24,7 +24,7 @@ export const TIERS: readonly Tier[] = [
   { id: "legend", name: "Arcade Legend", colors: ["#1a1400", "#e08a00", "#ffd400", "#fff8c8", "#ff4dd2", "#ffd1f3"], shape: "star" },
 ];
 
-/** Where Bronze II starts, and how far apart divisions usually are. New players, at 1200, start halfway through Gold I, so one loss doesn't drop them. */
+/** Where Bronze II starts, and how far apart divisions usually are. New players start in Bronze I, the bottom. */
 const FIRST = 760;
 /** How many places the leaderboard shows, and so how many Arcade Legends carry their number. */
 export const NUMBERED = 100;

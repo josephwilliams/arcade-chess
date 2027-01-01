@@ -1,6 +1,6 @@
 import { FEATS } from "@/server/feats";
 import { openingNames } from "@/server/openings";
-import { BOT_PLAYERS, EXPLOSION_SWING, MIN_SWING, BRUTALITY_SWING, START_RATING } from "@/server/tuning";
+import { BOT_PLAYERS, EXPLOSION_SWING, MIN_SWING, BRUTALITY_SWING, SETTLED_GAMES, START_RATING } from "@/server/tuning";
 import { TIME_CONTROLS, type BotLevel } from "@/shared/protocol";
 import { MISSIONS } from "@/shared/story";
 
@@ -48,7 +48,7 @@ Stockfish checks every position, on the server for games between people and in t
 - FATALITY: checkmate. The loser sees GAME OVER.
 In games between people, evaluations, best moves and lines are never sent to anyone.
 
-Ratings are Elo and start at ${START_RATING}. Games against bots count, unless a move was taken back. Takebacks are only available against bots.
+Ratings are Elo and start at ${START_RATING}, in Bronze I, the bottom rank. They move fast for a player's first ${SETTLED_GAMES} games, so strong players reach their level quickly. Games against bots count, unless a move was taken back. Takebacks are only available against bots.
 Games from "Find an opponent" have a separate rating for each time control, and the top 100 of each are on the leaderboard.
 Players earn badges for ${FEATS.length} feats and for playing any of ${openings.size} opening families. Every player is a goo with a chess piece floating inside: a pawn at first, and any other piece once they've checkmated with it. Badges and ratings unlock stranger goos, hats and dances, and there is a new dare every day (UTC).
 Profane mode, off by default, makes the call-outs and bots swear for whoever turns it on.
