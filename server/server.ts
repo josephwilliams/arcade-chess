@@ -1,4 +1,4 @@
-import { log, who } from "./log";
+import { trail, who } from "./log";
 import { WebSocketServer, type WebSocket } from "ws";
 import { isMember, memberToken, readPass } from "../lib/pass";
 import { EMOTES, THROWABLES } from "../shared/emotes";
@@ -138,14 +138,19 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
       lobby.disconnected(connection);
     });
 
-    socket.on("message", async (data) => {
-      const message = parseMessage(data.toString());
+    const { note, user, report } = trail();
+    socket.on("message", (data) => void handle(data.toString()).catch((error) => {
+      report(error);
+      socket.close(1011, "Something went wrong");
+    }));
+    const handle = async (data: string) => {
+      const message = parseMessage(data);
       if (!message) {
-        log.warn("Closed a connection that sent an invalid message");
+        note("Closed a connection that sent an invalid message", {}, "warning");
         return socket.close(1008, "Invalid message");
       }
       if (!withinRate(["create", "bot", "story"].includes(message.t) ? RATE.newGame : 1)) {
-        log.warn("Closed a connection that sent too much, too fast", { last: message.t });
+        note("Closed a connection that sent too much, too fast", { last: message.t }, "warning");
         return socket.close(1008, "Too many messages");
       }
       if (message.t === "hello") {
@@ -159,10 +164,11 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
             lobby.unseek(was);
           }
           const member = pass ? await readPass(pass) : null;
-          if (pass && !member) log.warn("A pass didn't check out; playing as a guest");
-          log.info(member ? "Member said hello" : "Guest said hello", member ? { player: member.id, name: member.name ?? "" } : {});
+          if (pass && !member) note("A pass didn't check out; playing as a guest", {}, "warning");
+          note(member ? "Member said hello" : "Guest said hello", member ? { player: member.id, name: member.name ?? "" } : {});
           if (!member) return guest;
           const token = memberToken(member.id);
+          user(token);
           store.setUsername(token, member.name);
           return token;
         })();
@@ -171,7 +177,7 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
       if (!identity) return socket.close(1008, "Say hello first");
       // Waiting on the pass keeps messages in order: each waits for the same answer.
       const token = await identity;
-      if (!QUIET.has(message.t)) log.info(`Player: ${message.t}`, { player: who(token), game: current?.options.id ?? "", ...details(message) });
+      if (!QUIET.has(message.t)) note(`Player: ${message.t}`, { player: who(token), game: current?.options.id ?? "", ...details(message) });
 
       switch (message.t) {
         // Online play is for members. Guests can still play the bots.
@@ -241,7 +247,7 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
         case "profile":
           return connection.send({ t: "profile", profile: store.profile(token) });
       }
-    });
+    };
   });
 
   const heartbeat = setInterval(() => {
