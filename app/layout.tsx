@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Dela_Gothic_One, Jersey_10 } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import Link from "next/link";
+import { Analytics } from "@/components/Analytics";
 import { AccountBridge, CLERK_APPEARANCE, CLERK_LOCALIZATION, SignInLink } from "@/components/Account";
 import { ProfileLink } from "@/components/ProfileLink";
 import { TintFilters } from "@/components/TintFilters";
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <TintFilters />
         <ClerkProvider appearance={CLERK_APPEARANCE} localization={CLERK_LOCALIZATION}>
           <AccountBridge />
+          <Analytics />
           <header>
             <Link href="/">Arcade Chess</Link>
             <nav>

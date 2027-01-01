@@ -2660,3 +2660,19 @@
     pointer-events: none;
   }
 }
+
+/* The EU-only analytics question: small, bottom corner, out of the board's way. */
+.consent {
+  position: fixed;
+  z-index: 50;
+  right: 1rem;
+  bottom: 1rem;
+  max-width: 22rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: var(--raised);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.4);
+  p {
+    margin: 0 0 0.75rem;
+  }
+}

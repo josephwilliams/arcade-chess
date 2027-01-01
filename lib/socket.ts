@@ -70,6 +70,8 @@ async function hello() {
   accountListeners.forEach((listener) => listener());
   if (socket?.readyState !== WebSocket.OPEN) return false;
   transmit({ t: "hello", token: playerToken(), ...(account.pass && { pass: account.pass }) });
+  // Whoever this is now brings their own board and pieces: not the ones the last person on this browser picked.
+  transmit({ t: "profile" });
   return true;
 }
 
