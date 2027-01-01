@@ -26,16 +26,17 @@ const MAX_CONNECTIONS = 6_000;
 export const MAX_PER_ADDRESS = 40;
 
 /**
- * The visitor's address, as the host's proxy passes it on: the last entry, the one the proxy itself added, since a
- * visitor can put anything before it. Null without the header, where every connection would seem to come from the
- * proxy, so none is turned away for it.
+ * The visitor's address. Vercel sets X-Real-IP itself, replacing whatever a visitor sent; the sandbox's proxy then adds
+ * its own hop to the end of X-Forwarded-For, so that header's last entry changes with every connection. Elsewhere, the
+ * last X-Forwarded-For entry is the one the nearest proxy added. Null with neither, where every connection would seem
+ * to come from the proxy, so none is turned away for it.
  */
 export function clientAddress(headers: IncomingHttpHeaders): string | null {
+  const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value)?.trim() || null;
+  const real = first(headers["x-real-ip"]);
+  if (real) return real;
   const forwarded = headers["x-forwarded-for"];
-  const last = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded)?.split(",").at(-1)?.trim();
-  if (last) return last;
-  const real = headers["x-real-ip"];
-  return (Array.isArray(real) ? real.at(-1) : real)?.trim() || null;
+  return (Array.isArray(forwarded) ? forwarded.join(",") : forwarded)?.split(",").at(-1)?.trim() || null;
 }
 
 export interface ServerOptions {

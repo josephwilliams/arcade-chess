@@ -450,6 +450,8 @@ test("the visitor's address is the one the proxy added", () => {
   assert.equal(clientAddress({ "x-forwarded-for": "6.6.6.6, 1.2.3.4" }), "1.2.3.4");
   assert.equal(clientAddress({ "x-forwarded-for": "1.2.3.4" }), "1.2.3.4");
   assert.equal(clientAddress({ "x-real-ip": "5.6.7.8" }), "5.6.7.8");
+  // As on Vercel's sandbox: the visitor, then the proxy's own hop.
+  assert.equal(clientAddress({ "x-real-ip": "5.6.7.8", "x-forwarded-for": "5.6.7.8, 10.1.2.3" }), "5.6.7.8");
   assert.equal(clientAddress({}), null);
   assert.equal(clientAddress({ "x-forwarded-for": " " }), null);
 });

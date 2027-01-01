@@ -82,6 +82,8 @@ export class Store {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec(`
+      -- A second copy started by two visitors at once waits its turn here, then finds the port taken and exits.
+      PRAGMA busy_timeout = 5000;
       PRAGMA journal_mode = WAL;
       -- Safe with WAL: a crash loses nothing, and power loss at worst the last moment's badges.
       PRAGMA synchronous = NORMAL;
