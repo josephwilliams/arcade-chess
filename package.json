@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "concurrently -k -n web,game \"next dev\" \"pnpm dev:server\"",
     "dev:server": "tsx watch --experimental-sqlite --env-file-if-exists=.env.local server/index.ts",
-    "archive": "tar -czf public/source.tar.gz --exclude=public/source.tar.gz --exclude=public/music .dockerignore AGENTS.md CREDITS.md Dockerfile.server LICENSE README.md app components eslint.config.mjs lib next.config.ts package.json pnpm-lock.yaml public scripts server shared tsconfig.json",
+    "archive": "tar -czf public/source.tar.gz --exclude=public/source.tar.gz --exclude=public/music $(ls .dockerignore 2>/dev/null) AGENTS.md CREDITS.md Dockerfile.server LICENSE README.md app components eslint.config.mjs lib next.config.ts package.json pnpm-lock.yaml public scripts server shared tsconfig.json",
     "build": "pnpm archive && next build",
     "start": "next start",
     "deploy:server": "node --env-file=.env.local --import tsx scripts/deploy-game-server.mts",
