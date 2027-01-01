@@ -112,6 +112,10 @@
       background: var(--yellow);
       color: #1a1400;
     }
+    &.danger {
+      background: var(--red);
+      color: #fff;
+    }
     &:disabled {
       opacity: 0.5;
       cursor: default;

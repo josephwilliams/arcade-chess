@@ -31,7 +31,7 @@ export async function readPass(pass: string): Promise<Pass | null> {
   if (!key) return null;
   try {
     const { payload } = await jwtVerify(pass, key, { algorithms: ["HS256"] });
-    if (typeof payload.sub !== "string") return null;
+    if (typeof payload.sub !== "string" || payload.forget) return null;
     return { id: payload.sub, name: typeof payload.name === "string" ? payload.name : null };
   } catch {
     return null;
@@ -41,3 +41,22 @@ export async function readPass(pass: string): Promise<Pass | null> {
 /** The game server's own name for a signed-in player. A guest's browser token can never look like this. */
 export const memberToken = (id: string) => `member:${id}`;
 export const isMember = (token: string | null | undefined): token is string => Boolean(token?.startsWith("member:"));
+
+/** Lets the website tell the game server that an account was deleted. Good for a minute, and never as a pass. */
+export async function makeForgetPass(id: string): Promise<string> {
+  const key = secret();
+  if (!key) throw new Error("PLAYER_PASS_SECRET is not set");
+  return new SignJWT({ forget: true }).setProtectedHeader({ alg: "HS256" }).setSubject(id).setIssuedAt().setExpirationTime("1m").sign(key);
+}
+
+/** The Clerk id of the account to forget, or null. */
+export async function readForgetPass(pass: string): Promise<string | null> {
+  const key = secret();
+  if (!key) return null;
+  try {
+    const { payload } = await jwtVerify(pass, key, { algorithms: ["HS256"] });
+    return payload.forget === true && typeof payload.sub === "string" ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}

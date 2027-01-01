@@ -46,3 +46,10 @@ export async function startGameServer(sandbox: Sandbox, siteUrl: string): Promis
   if (left < AWAKE_MS - 60_000) await sandbox.extendTimeout(AWAKE_MS - left).catch((error) => console.warn("Could not extend:", error.message));
   return sandbox.domain(PORT).replace(/^http/, "ws");
 }
+
+/** Wakes the hosted game server, from the website. */
+export async function wakeGameServer(siteUrl: string): Promise<string> {
+  // Loaded here because it needs a newer Node than local development does.
+  const { Sandbox } = await import("@vercel/sandbox");
+  return startGameServer(await Sandbox.get({ name: SANDBOX }), siteUrl);
+}

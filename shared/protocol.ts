@@ -215,6 +215,8 @@ export type Sender = Color | number;
 export type ClientMessage =
   /** `pass` proves who a signed-in player is; without one they play as a guest. Sent again when they sign in or out. */
   | { t: "hello"; token: string; pass?: string }
+  /** From the website, not a player: an account was deleted. */
+  | { t: "forget"; pass: string }
   | { t: "create"; timeControl: TimeControlId; variant: Variant }
   | { t: "seek"; timeControl: TimeControlId; variant: Variant }
   | { t: "unseek" }
@@ -243,6 +245,7 @@ export type ClientMessage =
 
 export type ServerMessage =
   | { t: "created"; id: string }
+  | { t: "forgotten" }
   | { t: "state"; state: GameState }
   | { t: "move"; ply: number; uci: string; clocks: Clocks }
   | ({ t: "fx" } & Fx)

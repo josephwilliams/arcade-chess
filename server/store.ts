@@ -251,6 +251,25 @@ export class Store {
     return streak;
   }
 
+  /**
+   * Erases a deleted account: its player, finds and ranks go, and its username is taken out of the games it played,
+   * which stay for the other side.
+   */
+  forget(token: string) {
+    const id = key(token);
+    const { username } = (this.prepare("SELECT username FROM players WHERE id = ?").get(id) ?? {}) as { username?: string | null };
+    this.together(() => {
+      for (const table of ["found", "ladder"]) this.prepare(`DELETE FROM ${table} WHERE player = ?`).run(id);
+      this.prepare("DELETE FROM players WHERE id = ?").run(id);
+      if (username) {
+        for (const side of ["white", "black"]) {
+          this.prepare(`UPDATE games SET players = json_set(players, '$.${side}.name', ?) WHERE json_extract(players, '$.${side}.name') = ?`)
+            .run(DELETED_NAME, username);
+        }
+      }
+    });
+  }
+
   /** Runs `work` as one transaction: much cheaper than a transaction for each write. */
   together<T>(work: () => T): T {
     this.db.exec("BEGIN");
@@ -300,4 +319,7 @@ export class Store {
 }
 
 const infoOf = ({ name, username, bot, rating, goo, piece, hat, weapon, dance, streak }: PlayerRow): PlayerInfo => ({ name: username ?? nameFrom(name), bot, rating, goo, piece, hat, weapon, dance, streak });
+/** Stands in for a deleted account's username in the games it played. */
+export const DELETED_NAME = "Deleted player";
+
 const key = (token: string) => createHash("sha256").update(token).digest("hex");

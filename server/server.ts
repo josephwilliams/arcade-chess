@@ -1,6 +1,6 @@
 import { trail, who } from "./log";
 import { WebSocketServer, type WebSocket } from "ws";
-import { isMember, memberToken, readPass } from "../lib/pass";
+import { isMember, memberToken, readForgetPass, readPass } from "../lib/pass";
 import { EMOTES, THROWABLES } from "../shared/emotes";
 import { isLook, MEMBERS_ONLY } from "../shared/looks";
 import { BOT_LEVELS, IDLE_CLOSE, TIME_CONTROLS, VARIANTS, type ClientMessage, type ServerMessage } from "../shared/protocol";
@@ -40,6 +40,7 @@ export function parseMessage(raw: string): ClientMessage | null {
   const missionOk = typeof message.mission === "string" && missionById(message.mission) !== undefined;
   const isUci = (value: unknown) => typeof value === "string" && value.length <= 5;
   const valid = {
+    forget: () => typeof message.pass === "string" && message.pass.length <= 2048,
     hello: () => typeof message.token === "string" && /^[\w-]{16,64}$/.test(message.token) && (message.pass === undefined || (typeof message.pass === "string" && message.pass.length <= 2048)),
     create: () => termsOk,
     seek: () => termsOk,
@@ -174,6 +175,13 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
           return token;
         })();
         return;
+      }
+      if (message.t === "forget") {
+        const id = await readForgetPass(message.pass);
+        if (!id) return socket.close(1008, "Not a forget pass");
+        store.forget(memberToken(id));
+        note("Forgot a deleted account", { player: id });
+        return connection.send({ t: "forgotten" });
       }
       if (!identity) return socket.close(1008, "Say hello first");
       // Waiting on the pass keeps messages in order: each waits for the same answer.

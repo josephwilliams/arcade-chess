@@ -36,6 +36,11 @@ export class TestClient {
     return new TestClient(socket, token, pass);
   }
 
+  /** Resolves with the close code once the server hangs up. */
+  closed(): Promise<number> {
+    return new Promise((resolve) => this.socket.once("close", resolve));
+  }
+
   send(message: ClientMessage) {
     this.socket.send(JSON.stringify(message));
   }

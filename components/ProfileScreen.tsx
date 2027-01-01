@@ -1,7 +1,8 @@
 "use client";
 
-import { useClerk } from "@clerk/nextjs";
+import { useClerk, useUser } from "@clerk/nextjs";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { onSettingChange, pinnedSong, pinSong, playFromHere, stopMusic } from "@/lib/sound";
 import { TRACKS } from "@/lib/tracks";
@@ -137,6 +138,7 @@ export function ProfileScreen({ feats, openings }: Props) {
           ))}
         </ul>
       </section>
+      {member && <DeleteAccount />}
       <footer>
         <Link href="/credits">Credits and source code</Link>
       </footer>
@@ -253,6 +255,41 @@ function MusicPicker() {
           </button>
         )}
       </div>
+    </section>
+  );
+}
+
+/** Deletes the account for good. Clerk then tells the website, which erases the ranks, finds and looks too. */
+function DeleteAccount() {
+  const { user } = useUser();
+  const router = useRouter();
+  const [stage, setStage] = useState<"idle" | "sure" | "deleting" | "failed">("idle");
+  const remove = async () => {
+    setStage("deleting");
+    try {
+      await user!.delete();
+      router.push("/");
+    } catch {
+      setStage("failed");
+    }
+  };
+  return (
+    <section className="delete-account">
+      <h2>Delete your account</h2>
+      {stage === "idle" ? (
+        <button className="button" onClick={() => setStage("sure")}>Delete account</button>
+      ) : (
+        <>
+          <p>This deletes your account, ranks, badges, goos and story progress. It can’t be undone. Games you played stay, under “Deleted player”.</p>
+          {stage === "failed" && <p role="alert">That didn’t work. Try again, or sign out and back in first.</p>}
+          <div className="controls">
+            <button className="button danger" disabled={stage === "deleting"} onClick={() => void remove()}>
+              {stage === "deleting" ? "Deleting…" : "Delete for good"}
+            </button>
+            <button className="button" disabled={stage === "deleting"} onClick={() => setStage("idle")}>Keep my account</button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

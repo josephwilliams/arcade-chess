@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { after, before, mock, test } from "node:test";
 import { makeUci } from "chessops/util";
 import { WebSocket } from "ws";
-import { positionAfter } from "../shared/chess";
+import { positionAfter, STANDARD } from "../shared/chess";
 import { IDLE_CLOSE, type Color, type ServerMessage, type TopGame } from "../shared/protocol";
 import { unpackMoves } from "../shared/replay";
 import { MISSIONS, missionById } from "../shared/story";
@@ -17,11 +17,11 @@ import { Engines } from "./engine";
 import { Game, type Connection } from "./game";
 import { Lobby } from "./lobby";
 import { parseMessage, startServer } from "./server";
-import { Store } from "./store";
+import { DELETED_NAME, Store } from "./store";
 import { TestClient } from "./testClient";
 import { FINISHED_TTL_MS, LEADERS_SHOWN, PUZZLE, TOP_HOLD_MS } from "./tuning";
 import { randomUUID } from "node:crypto";
-import { makePass, memberToken } from "../lib/pass";
+import { makeForgetPass, makePass, memberToken, readForgetPass, readPass } from "../lib/pass";
 
 /** Signed-in players, as the server knows them. Guests earn nothing. */
 const [A, B, MINE] = ["a", "b", "my-secret-token"].map(memberToken);
@@ -104,6 +104,7 @@ test("Scholar's Mate ends in FATALITY, with no engine data on the wire", async (
     past: ["game"],
     leaders: ["leaders", "timeControl"],
     error: ["code"],
+    forgotten: [],
   };
   const stateKeys = ["advantage", "bot", "clocks", "crowd", "id", "level", "mission", "moves", "players", "rated", "result", "score", "start", "status", "timeControl", "watching", "you"];
   for (const client of [players.white, players.black]) {
@@ -380,6 +381,52 @@ test("outfits need unlocking", async () => {
   assert.equal((await human.next("profile")).profile.dance, "bounce");
   human.send({ t: "wear", slot: "goo", id: "om" });
   assert.equal((await human.next("profile")).profile.goo, "goo");
+});
+
+test("a deleted account is forgotten: its ranks, finds and looks go, and its name leaves its games", async () => {
+  const name = `gone_${randomUUID().slice(0, 8)}`;
+  const member = await TestClient.connect(url, randomUUID(), { name });
+  member.send({ t: "look", kind: "board", id: "wood" });
+  await member.next("profile");
+  store.award(member.member, "family-fork");
+  store.saveGame({
+    id: "forget-1",
+    start: STANDARD,
+    moves: "",
+    timeControl: "3+0",
+    players: { white: { ...store.player(member.member), name }, black: store.player(B) },
+    result: { winner: "white", reason: "resign" },
+    view: "white",
+    endedAt: Date.now(),
+  });
+  member.close();
+
+  const website = await TestClient.connect(url, randomUUID(), { guest: true });
+  website.send({ t: "forget", pass: await makeForgetPass(member.token) });
+  await website.next("forgotten");
+  assert.deepEqual(store.found(member.member), {});
+  assert.equal(store.profile(member.member).looks.board, "arcade");
+  assert.equal(store.past("forget-1")!.players.white.name, DELETED_NAME);
+  assert.notEqual(store.past("forget-1")!.players.black.name, DELETED_NAME);
+  website.close();
+});
+
+test("the website's webhook reaches the game server and waits until it has forgotten", async () => {
+  const member = await TestClient.connect(url, randomUUID(), { name: null });
+  store.award(member.member, "family-fork");
+  member.close();
+  process.env.NEXT_PUBLIC_WS_URL = url;
+  const { forgetPlayer } = await import("../lib/forget");
+  await forgetPlayer(member.token);
+  assert.deepEqual(store.found(member.member), {});
+});
+
+test("a forget pass only forgets: it can't sign anyone in, and a player's pass can't forget", async () => {
+  assert.equal(await readPass(await makeForgetPass("user_1")), null);
+  assert.equal(await readForgetPass(await makePass({ id: "user_1", name: null })), null);
+  const intruder = await TestClient.connect(url, randomUUID(), { guest: true });
+  intruder.send({ t: "forget", pass: await makePass({ id: "user_1", name: null }) });
+  assert.equal(await intruder.closed(), 1008);
 });
 
 test("members choose their board, tint and pieces; guests only their pieces", async () => {
