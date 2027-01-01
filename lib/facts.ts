@@ -1,3 +1,4 @@
+import { DARE_RUNS } from "@/shared/dares";
 import { FEATS } from "@/server/feats";
 import { openingNames } from "@/server/openings";
 import { BOT_PLAYERS, EXPLOSION_SWING, MIN_SWING, BRUTALITY_SWING, SETTLED_GAMES, START_RATING } from "@/server/tuning";
@@ -50,7 +51,7 @@ In games between people, evaluations, best moves and lines are never sent to any
 
 Ratings are Elo and start at ${START_RATING}, in Bronze I, the bottom rank. They move fast for a player's first ${SETTLED_GAMES} games, so strong players reach their level quickly. Games against bots count, unless a move was taken back. Takebacks are only available against bots.
 Games from "Find an opponent" have a separate rating for each time control, and the top 100 of each are on the leaderboard.
-Players earn badges for ${FEATS.length} feats and for playing any of ${openings.size} opening families. Every player is a goo with a chess piece floating inside: a pawn at first, and any other piece once they've checkmated with it. Badges and ratings unlock stranger goos, hats and dances, and there is a new dare every day (UTC).
+Players earn badges for ${FEATS.length} feats and for playing any of ${openings.size} opening families. Every player is a goo with a chess piece floating inside: a pawn at first, and any other piece once they've checkmated with it. Badges and ratings unlock stranger goos, hats and dances, and there is a new dare every day (UTC). Doing it ${DARE_RUNS.map(({ days, name }) => `${days} days running earns the ${name.toLowerCase()}`).join(", ")}.
 Profane mode, off by default, makes the call-outs and bots swear for whoever turns it on.
 Players can send emotes and throw things. Anyone who opens the link to a game that already has two players watches it, and can do the same.
 Story mode has ${MISSIONS.length} missions about an alien invasion settled by chess: boss battles, and puzzles where you build pawn shapes or checkmates while the enemy is frozen. It is unrated.`;
