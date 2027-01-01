@@ -54,3 +54,15 @@ export function dareFor(day: number): Dare {
   const order = [...DARES].sort((a, b) => hash(a.id + round) - hash(b.id + round));
   return order[day % DARES.length];
 }
+
+/** Daily dares done in a row, and the weapon each run earns: a week is a start, a year is a wizard. */
+export const DARE_RUNS = [
+  { days: 7, badge: "no-fear", title: "No fear", weapon: "short-sword", name: "Short sword" },
+  { days: 30, badge: "iron-will", title: "Iron will", weapon: "spear", name: "Spear" },
+  { days: 365, badge: "year-of-dares", title: "A year of dares", weapon: "staff", name: "Wizard’s staff" },
+] as const;
+export type DareRun = (typeof DARE_RUNS)[number];
+export const dareRunHow = (days: number) => `Do the daily dare ${days} days running`;
+/** The next weapon a run of `streak` days is heading for, or none once it has them all. */
+export const nextDareRun = (streak: number): DareRun | undefined => DARE_RUNS.find(({ days }) => days > streak);
+

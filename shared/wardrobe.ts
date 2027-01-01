@@ -1,3 +1,5 @@
+import { DARE_RUNS, dareRunHow } from "./dares";
+
 /** Things a player can be or wear. Each is unlocked by a number of badges, or by one badge in particular. */
 export interface Item {
   id: string;
@@ -89,7 +91,7 @@ export const WEAPONS: Item[] = [
   { id: "bow", name: "Bow", badge: "anastasia-s-mate", how: "Anastasia's mate" },
   { id: "mace", name: "Mace", badge: "boden-s-mate", how: "Boden's mate" },
   { id: "scythe", name: "Scythe", badge: "l-gal-s-mate", how: "Légal's mate" },
-  { id: "staff", name: "Wizard's staff", badge: "no-fear", how: "Do the daily dare seven days running" },
+  ...DARE_RUNS.map(({ weapon, name, badge, days }) => ({ id: weapon, name, badge, how: dareRunHow(days) })),
 ];
 
 /** The goo a badge unlocks for someone who has only `found` the others. */

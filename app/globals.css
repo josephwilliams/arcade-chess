@@ -370,6 +370,27 @@
       gap: 0.5rem;
     }
   }
+  /* The run of dares done in a row, under today's. */
+  .dare-run {
+    display: grid;
+    gap: 0.4rem;
+    margin-top: 0.75rem;
+    color: var(--text);
+
+    .days {
+      display: flex;
+      gap: 0.3rem;
+
+      i {
+        width: 0.7rem;
+        height: 0.7rem;
+        background: var(--raised);
+      }
+      .on {
+        background: var(--yellow);
+      }
+    }
+  }
   .story-tile {
     grid-template-columns: auto minmax(0, 1fr);
     align-content: center;

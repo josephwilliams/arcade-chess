@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { send, subscribe } from "@/lib/socket";
 import { prepareAudio } from "@/lib/sound";
-import { dareFor, today } from "@/shared/dares";
+import { DARE_RUNS, dareFor, nextDareRun, today } from "@/shared/dares";
 import { castLook } from "@/shared/story";
 import { BOT_LEVELS, TIME_CONTROLS, VARIANTS, type BotLevel, type ClientMessage, type LiveGame, type Profile, type TimeControlId, type TopGame, type Variant } from "@/shared/protocol";
 import { rankOf } from "@/shared/ranks";
@@ -108,7 +108,6 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
   const others = live.filter(({ id }) => id !== top?.id);
   const dare = profile && dareFor(today());
   const { done, streak } = profile?.dare ?? { done: false, streak: 0 };
-  const days = streak === 1 ? "1 day" : `${streak} days`;
   const looking = (
     <div className="looking">
       <p role="status">{online ? `Looking for a ${seeking?.timeControl}${seeking?.variant === "chess960" ? " Chess960" : ""} opponent…` : "Reconnecting…"}</p>
@@ -167,9 +166,10 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
       <section className="tile dare-tile">
         {dare && (
           <Blurb icon="Dares" color={done ? "#6dff8f" : "#ffd400"} title={done ? "Dare done" : "Today’s dare"}>
-            {done ? `${days} in a row${streak < STAFF_DAYS ? `, ${streak} of ${STAFF_DAYS} toward the Wizard’s staff` : ""}. New dare tomorrow.` : `${dare.text}. ${dareWhy(streak)}`}
+            {done ? "Done for today. New dare tomorrow." : `${dare.text}. Earns a badge.`}
           </Blurb>
         )}
+        {dare && profile?.member && <DareRun streak={streak} />}
       </section>
       <Link className="tile story-tile" href="/story">
         <PixelBot {...castLook("zorp")} />
@@ -221,14 +221,26 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
   );
 }
 
-/** Days of dares in a row that earn the Wizard's staff. */
-const STAFF_DAYS = 7;
-
-/** What doing today's dare earns. */
-function dareWhy(streak: number): string {
-  if (streak >= STAFF_DAYS) return `Earns a badge, and keeps your ${streak}-day run going.`;
-  if (streak > 0) return `Earns a badge, and makes ${streak + 1} of ${STAFF_DAYS} days toward the Wizard’s staff.`;
-  return `Earns a badge. Do ${STAFF_DAYS} days running for the Wizard’s staff.`;
+/** Dares done in a row, and how far that is toward the next weapon: a pip a day for a week, then a bar. */
+function DareRun({ streak }: { streak: number }) {
+  const next = nextDareRun(streak);
+  if (!next) return <p className="dare-run">{streak} days in a row. You have every dare weapon.</p>;
+  const from = DARE_RUNS[DARE_RUNS.indexOf(next) - 1]?.days ?? 0;
+  const label = streak ? `Day ${streak} of ${next.days} for the ${next.name}` : `Do ${next.days} days in a row for the ${next.name}`;
+  return (
+    <div className="dare-run">
+      <p>{label}</p>
+      {next.days <= 7 ? (
+        <span className="days" role="img" aria-label={`${streak} of ${next.days} days`}>
+          {Array.from({ length: next.days }, (_, day) => <i key={day} className={day < streak ? "on" : ""} />)}
+        </span>
+      ) : (
+        <span className="rank-bar" role="img" aria-label={`${streak} of ${next.days} days`}>
+          <i style={{ width: `${((streak - from) / (next.days - from)) * 100}%` }} />
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** Your rank at the clock you've picked, or for a guest, what signing in gets you. */

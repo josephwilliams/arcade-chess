@@ -4,7 +4,7 @@ import { SquareSet } from "chessops/squareSet";
 import type { NormalMove, Role, Square } from "chessops/types";
 import { kingCastlesTo, parseUci } from "chessops/util";
 import { STANDARD, startPosition } from "../shared/chess";
-import { DARES } from "../shared/dares";
+import { DARE_RUNS, DARES, dareRunHow } from "../shared/dares";
 import type { BotLevel, Color, GameResult } from "../shared/protocol";
 import { MISSIONS } from "../shared/story";
 import { RANK_GOOS } from "../shared/wardrobe";
@@ -443,7 +443,7 @@ export const STREAK_BADGES: Record<number, Feat> = {
 export const RANK_BADGES = RANK_GOOS.map(({ name, rating, badge }) => ({ ...extra("Ratings", badge, `${name} unlocked`, `Reach ${rating} in matched games`), rating }));
 export const DARE_STREAK_BADGES: Record<number, Feat> = {
   2: extra("Streaks", "double-dare", "Double dare", "Do the daily dare two days running"),
-  7: extra("Streaks", "no-fear", "No fear", "Do the daily dare seven days running"),
+  ...Object.fromEntries(DARE_RUNS.map(({ days, badge, title }) => [days, extra("Streaks", badge, title, dareRunHow(days))])),
 };
 export const DARE_BADGES = DARES.map(({ id, text }) => extra("Dares", id, `Dared: ${MOVE_AND_END.get(id.slice("dare:".length))}`, `On its day: ${text.toLowerCase()}`));
 export const STORY_BADGES = MISSIONS.map(({ id, title, goal }) => extra("Story", `story:${id}`, title, goal.text));

@@ -1317,6 +1317,18 @@ export const WEAPON_DRAWINGS: Record<string, (g: Pen, t: number) => void> = {
     g.shape(tone("#5b4a3a"), (m) => m.limb([[71, 64 + y], [69, 8 + y]], 1.2), { depth: 1 });
     g.shape(tone(STEEL), (m) => m.poly([[69, 8 + y], [56, 9 + y], [46, 14 + y], [40, 21 + y], [50, 16 + y], [60, 13 + y], [69, 13 + y]]), { depth: 2, lit: 2 });
   },
+  "short-sword"(g, t) {
+    const y = round(sin(t * 2));
+    g.shape(tone(STEEL), (m) => m.poly([[68, 50 + y], [68, 30 + y], [70, 26 + y], [72, 30 + y], [72, 50 + y]]), { depth: 1, lit: 2 });
+    g.shape(tone(WOOD), (m) => m.rect(64, 50 + y, 12, 3), { depth: 1 });
+    g.shape(tone(WOOD), (m) => m.rect(69, 53 + y, 2, 7), { depth: 1 });
+  },
+  spear(g, t) {
+    const y = round(sin(t * 2));
+    g.shape(tone(WOOD), (m) => m.limb([[70, 64 + y], [70, 14 + y]], 1.2), { depth: 1 });
+    g.shape(tone(STEEL), (m) => m.poly([[67, 16 + y], [70, 4 + y], [73, 16 + y], [70, 19 + y]]), { depth: 2, lit: 2 });
+    g.shape(tone("#d23c3c"), (m) => m.rect(68, 19 + y, 5, 3), { depth: 1 });
+  },
   staff(g, t) {
     const y = round(sin(t * 2));
     g.shape(tone(WOOD), (m) => m.limb([[70, 64 + y], [70, 16 + y], [67, 11 + y]], 1.3), { depth: 1 });
