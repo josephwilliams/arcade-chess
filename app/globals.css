@@ -1155,6 +1155,12 @@
     }
   }
 
+  .legal h2 {
+    margin-top: 0.75rem;
+    color: var(--bright);
+    font-size: 1.5rem;
+  }
+
   .credits {
     width: min(100% - 2rem, 36rem);
     margin: auto;
@@ -2163,6 +2169,11 @@
     }
     .me .pixelbot {
       width: 10.5rem;
+    }
+    > footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
     }
   }
 

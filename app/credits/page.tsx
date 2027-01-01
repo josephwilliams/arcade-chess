@@ -27,6 +27,9 @@ export default function Credits() {
         Arcade Chess is free software under the AGPL-3.0-or-later.{" "}
         <a href={source}>Get the source code.</a> It isn’t affiliated with Lichess.
       </p>
+      <p>
+        <a href="/privacy">Privacy</a> and <a href="/terms">terms</a>.
+      </p>
       <ul>
         {CREDITS.map(([name, author, licence, url]) => (
           <li key={name}>

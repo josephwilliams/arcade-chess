@@ -142,6 +142,8 @@ export function ProfileScreen({ feats, openings }: Props) {
       {member && <DeleteAccount />}
       <footer>
         <Link href="/credits">Credits and source code</Link>
+        <Link href="/privacy">Privacy</Link>
+        <Link href="/terms">Terms</Link>
       </footer>
     </main>
   );
