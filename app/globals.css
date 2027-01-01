@@ -84,6 +84,11 @@
     outline: 2px solid var(--yellow);
     outline-offset: 2px;
   }
+  /* Fields draw their ring inside their own edge, so no container's rounding or overflow can ever clip it. */
+  :is(input, textarea, select):is(:focus, :focus-visible) {
+    outline: 2px solid var(--yellow);
+    outline-offset: -2px;
+  }
 }
 
 @layer components {

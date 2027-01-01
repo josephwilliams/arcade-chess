@@ -176,7 +176,8 @@ const tookAll = (m: Moment, role: Role, count: number) =>
 
 export const MOVE_FEATS: MoveFeat[] = [
   ...group("Openers", [
-  feat("Bongcloud", "Move your king on move two", (m) => m.number === 2 && m.ply.role === "king", BIG),
+  // Castling moves the king too, and in Chess960 it can come on move two: that's not the Bongcloud.
+  feat("Bongcloud", "Move your king on move two", (m) => m.number === 2 && m.ply.role === "king" && !m.ply.castle, BIG),
   feat("Queen's day out", "Bring your queen out in your first two moves", (m) => m.number <= 2 && m.ply.role === "queen"),
   feat("Cavalry first", "Open with both knights", (m) => m.number === 2 && m.mine.every(({ role }) => role === "knight") && m.mine[0].to !== m.ply.from),
   feat("Pawn parade", "Make your first five moves with pawns", (m) => m.number === 5 && m.mine.every(({ role }) => role === "pawn")),

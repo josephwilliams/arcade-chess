@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Chess } from "chessops/chess";
 import { parseSan } from "chessops/san";
-import { standardUci } from "../shared/chess";
+import { standardUci, startPosition } from "../shared/chess";
 import { END_FEATS, FeatTracker, FEATS, MOVE_FEATS } from "./feats";
 import { openingNames } from "./openings";
 
@@ -64,3 +64,26 @@ test("there are over 200 collectibles, with unique ids", () => {
   console.log(`# ${MOVE_FEATS.length} move feats, ${END_FEATS.length} end feats, ${families.size} openings, ${openingNames().length} variations`);
   assert.ok(FEATS.length + families.size > 200);
 });
+
+test("castling on move two in Chess960 isn't the Bongcloud", () => {
+  // King on b1 beside the a1 rook: once the d1 knight is out, White can castle long on move two.
+  const start = { fen: "rk1nbbqr/pppppppp/8/8/8/8/PPPPPPPP/RK1NBBQR w HAha - 0 1", chess960: true };
+  const pos = startPosition(start);
+  const tracker = new FeatTracker(start);
+  let names: string[] = [];
+  for (const san of ["Ne3", "Ne6", "O-O-O"]) {
+    const move = parseSan(pos, san);
+    assert.ok(move, `${san} is illegal`);
+    names = tracker.move(standardUci(pos, move, true)).map(({ name }) => name);
+    pos.play(move);
+  }
+  assert.ok(names.includes("Long castle"), names.join(", "));
+  assert.ok(!names.includes("Bongcloud"), names.join(", "));
+  // A plain king step on move two still is.
+  const walk = startPosition(start);
+  const walker = new FeatTracker(start);
+  for (const san of ["d4", "d5"]) walker.move(standardUci(walk, parseSan(walk, san)!, true)), walk.play(parseSan(walk, san)!);
+  const kc1 = parseSan(walk, "Kc1")!;
+  assert.ok(walker.move(standardUci(walk, kc1, true)).some(({ name }) => name === "Bongcloud"));
+});
+

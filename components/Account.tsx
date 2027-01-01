@@ -41,7 +41,11 @@ export const CLERK_APPEARANCE = {
   },
   elements: {
     cardBox: { boxShadow: "0 0 0 4px #ffd400" },
-    headerTitle: { fontFamily: "var(--font-dela), sans-serif", fontSize: "1.5rem" },
+    // The site's own pixel font, big: the heavy display face is kept for the game's title.
+    headerTitle: { fontFamily: "var(--font-hud), sans-serif", fontSize: "2.25rem", lineHeight: "1", fontWeight: "400", letterSpacing: "0.01em" },
+    // The ring goes inside the field, so no edge of the card can cut it off.
+    formFieldInput: { "&:focus, &:focus-visible": { outline: "none", boxShadow: "inset 0 0 0 2px #ffd400" } },
+    otpCodeFieldInput: { "&:focus, &:focus-visible": { outline: "none", boxShadow: "inset 0 0 0 2px #ffd400" } },
   },
 };
 
@@ -58,8 +62,8 @@ const BARE_CARD = {
     logoBox: { display: "none" },
     socialButtonsBlockButton: { background: "#262a6b", border: "none" },
     rootBox: { width: "100%" },
-    cardBox: { width: "100%", maxWidth: "none", boxShadow: "none", border: "none", background: "transparent" },
-    card: { background: "transparent", boxShadow: "none", border: "none", padding: "0" },
+    cardBox: { width: "100%", maxWidth: "none", boxShadow: "none", border: "none", background: "transparent", overflow: "visible" },
+    card: { background: "transparent", boxShadow: "none", border: "none", padding: "0", overflow: "visible" },
     footer: { background: "transparent" },
   },
 };
