@@ -179,10 +179,11 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
         </span>
       </Link>
       <section className="tile bots-tile" aria-labelledby="bots">
-        <h2 id="bots">
-          <PixelBot {...BOT_PLAYERS.medium} />
-          Play the bot
-        </h2>
+        {/* The bots are the octopus, charged up: all of him, arms trailing behind the buttons. */}
+        <span className="bots-octopus" aria-hidden>
+          <PixelBot {...BOT_PLAYERS.medium} whole />
+        </span>
+        <h2 id="bots">Play the bot</h2>
         <div>
           {BOT_LEVELS.map((level, i) => (
             <button key={level} className="button" onClick={() => start(level, { t: "bot", ...terms, level })}>

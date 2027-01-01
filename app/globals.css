@@ -420,18 +420,49 @@
     /* The buttons take whatever height the row gives the card. */
     grid-template-rows: auto 1fr;
     align-content: stretch;
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
 
     h2 {
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
       color: var(--bright);
       font-size: 1.75rem;
-
-      .pixelbot {
-        width: 2.25rem;
-      }
     }
+  }
+  /* Behind everything on the card, electric blue rather than pink, and now and then a jolt goes through him. */
+  .bots-octopus {
+    position: absolute;
+    top: -18%;
+    right: -22%;
+    z-index: -1;
+    width: 92%;
+    pointer-events: none;
+    filter: hue-rotate(235deg) saturate(1.5) drop-shadow(0 0 0.35rem rgb(58 208 255 / 0.55));
+    animation: zap 4.2s steps(1) infinite;
+
+    .pixelbot.whole {
+      width: 100%;
+    }
+  }
+  @keyframes zap {
+    0%,
+    86%,
+    90%,
+    95%,
+    100% {
+      filter: hue-rotate(235deg) saturate(1.5) drop-shadow(0 0 0.35rem rgb(58 208 255 / 0.55));
+    }
+    88%,
+    93% {
+      filter: hue-rotate(235deg) saturate(2) brightness(1.8) drop-shadow(0 0 0.8rem rgb(191 243 255 / 0.9));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bots-octopus {
+      animation: none;
+    }
+  }
+  .bots-tile {
     > div {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));

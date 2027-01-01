@@ -12,14 +12,14 @@ const CSP = ["frame-ancestors 'none'", "base-uri 'self'", "object-src 'none'"].j
  */
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://*.clerk.accounts.dev https://challenges.cloudflare.com https://www.googletagmanager.com",
-  "connect-src 'self' wss://*.vercel.run https://*.clerk.accounts.dev https://clerk-telemetry.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://clerk.arcadechess.org https://*.clerk.accounts.dev https://challenges.cloudflare.com https://www.googletagmanager.com",
+  "connect-src 'self' wss://*.vercel.run https://clerk.arcadechess.org https://*.clerk.accounts.dev https://clerk-telemetry.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",
   "img-src 'self' data: blob: https://img.clerk.com https://www.googletagmanager.com https://*.google-analytics.com",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "media-src 'self'",
   "worker-src 'self' blob:",
-  "frame-src https://challenges.cloudflare.com https://*.clerk.accounts.dev",
+  "frame-src https://challenges.cloudflare.com https://clerk.arcadechess.org https://*.clerk.accounts.dev",
   "form-action 'self'",
   CSP,
   "report-uri https://o4510605620543488.ingest.us.sentry.io/api/4512703786778624/security/?sentry_key=5905ddeb6668e2819dc771d5e86ed237",
