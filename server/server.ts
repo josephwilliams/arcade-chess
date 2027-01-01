@@ -1,5 +1,6 @@
 import { trail, who } from "./log";
 import { WebSocketServer, type WebSocket } from "ws";
+import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { cpus, loadavg } from "node:os";
 import { isMember, memberToken, readAdminPass, readForgetPass, readPass } from "../lib/pass";
 import type { ServerStats } from "../shared/admin";
@@ -21,6 +22,21 @@ export const IDLE_MS = 10 * 60_000;
 const RATE = { burst: 30, perSecond: 5, newGame: 5 };
 /** Two players a game for 2,000 games, with room for the lobby and people watching. */
 const MAX_CONNECTIONS = 6_000;
+/** From one address: a household or a school's worth of tabs, but not enough to crowd everyone else out. */
+export const MAX_PER_ADDRESS = 40;
+
+/**
+ * The visitor's address, as the host's proxy passes it on: the last entry, the one the proxy itself added, since a
+ * visitor can put anything before it. Null without the header, where every connection would seem to come from the
+ * proxy, so none is turned away for it.
+ */
+export function clientAddress(headers: IncomingHttpHeaders): string | null {
+  const forwarded = headers["x-forwarded-for"];
+  const last = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded)?.split(",").at(-1)?.trim();
+  if (last) return last;
+  const real = headers["x-real-ip"];
+  return (Array.isArray(real) ? real.at(-1) : real)?.trim() || null;
+}
 
 export interface ServerOptions {
   /** Web origins allowed to connect. Leave out to allow any, as in development. */
@@ -69,7 +85,8 @@ export function parseMessage(raw: string): ClientMessage | null {
       if (!oneOf(WARDROBE, message.slot)) return false;
       return message.id === null || WARDROBE[message.slot as keyof typeof WARDROBE].some(({ id }) => id === message.id);
     },
-  };
+    // Every message the protocol has must be checked here, and nothing else accepted: the compiler holds it to that.
+  } satisfies Record<ClientMessage["t"], () => boolean>;
   if (typeof message.t !== "string" || !Object.hasOwn(valid, message.t)) return null;
   return valid[message.t as keyof typeof valid]() ? (message as unknown as ClientMessage) : null;
 }
@@ -91,17 +108,33 @@ const details = (message: ClientMessage) =>
 
 export function startServer(port: number, engines: GameEngines, store: Store, { origins, idleMs = IDLE_MS }: ServerOptions = {}): WebSocketServer {
   const lobby = new Lobby(engines, store);
+  const perAddress = new Map<string, number>();
   const server = new WebSocketServer({
     port,
     // Room for a pass.
     maxPayload: 4096,
-    verifyClient: ({ origin }: { origin?: string }) => server.clients.size < MAX_CONNECTIONS && (!origins || origins.includes(origin ?? "")),
+    // Compression is where ws's denial-of-service bugs have lived, and messages are small.
+    perMessageDeflate: false,
+    verifyClient: ({ origin, req }: { origin?: string; req: IncomingMessage }) => {
+      if (server.clients.size >= MAX_CONNECTIONS || (origins && !origins.includes(origin ?? ""))) return false;
+      const address = clientAddress(req.headers);
+      return !address || (perAddress.get(address) ?? 0) < MAX_PER_ADDRESS;
+    },
   });
   const alive = new WeakSet<WebSocket>();
   const idle = new WeakMap<WebSocket, () => boolean>();
 
-  server.on("connection", (socket) => {
+  server.on("connection", (socket, request) => {
     const { note, user, report } = trail();
+    const address = clientAddress(request.headers);
+    if (address) {
+      perAddress.set(address, (perAddress.get(address) ?? 0) + 1);
+      socket.once("close", () => {
+        const left = (perAddress.get(address) ?? 1) - 1;
+        if (left > 0) perAddress.set(address, left);
+        else perAddress.delete(address);
+      });
+    }
     const connection: Connection = {
       send: (message: ServerMessage) => {
         if (message.t === "end") note(`Game over: ${message.result.reason}`, { winner: message.result.winner ?? "draw" });

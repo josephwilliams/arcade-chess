@@ -16,7 +16,7 @@ import { MISSIONS, missionById } from "../shared/story";
 import { Engines } from "./engine";
 import { Game, type Connection } from "./game";
 import { Lobby } from "./lobby";
-import { parseMessage, startServer } from "./server";
+import { clientAddress, MAX_PER_ADDRESS, parseMessage, startServer } from "./server";
 import { DELETED_NAME, Store } from "./store";
 import { TestClient } from "./testClient";
 import { FINISHED_TTL_MS, LEADERS_SHOWN, PUZZLE, TOP_HOLD_MS } from "./tuning";
@@ -444,6 +444,35 @@ test("the admin pass gets the numbers, and nothing else does", async () => {
   const intruder = await TestClient.connect(url, randomUUID(), { name: "snoop" });
   intruder.send({ t: "admin", pass: await makePass({ id: intruder.token, name: "snoop" }) });
   assert.equal(await intruder.closed(), 1008);
+});
+
+test("the visitor's address is the one the proxy added", () => {
+  assert.equal(clientAddress({ "x-forwarded-for": "6.6.6.6, 1.2.3.4" }), "1.2.3.4");
+  assert.equal(clientAddress({ "x-forwarded-for": "1.2.3.4" }), "1.2.3.4");
+  assert.equal(clientAddress({ "x-real-ip": "5.6.7.8" }), "5.6.7.8");
+  assert.equal(clientAddress({}), null);
+  assert.equal(clientAddress({ "x-forwarded-for": " " }), null);
+});
+
+test("one address can't take every seat", async () => {
+  const opened: WebSocket[] = [];
+  const open = (ip: string) =>
+    new Promise<boolean>((resolve) => {
+      const socket = new WebSocket(url, { headers: { "x-forwarded-for": `9.9.9.9, ${ip}` } });
+      opened.push(socket);
+      socket.once("open", () => resolve(true));
+      socket.once("error", () => resolve(false));
+    });
+  const results = await Promise.all(Array.from({ length: MAX_PER_ADDRESS + 3 }, () => open("10.0.0.1")));
+  assert.equal(results.filter(Boolean).length, MAX_PER_ADDRESS);
+  // Someone else still gets in.
+  assert.equal(await open("10.0.0.2"), true);
+  // And a seat frees up when one leaves.
+  const one = opened.find((socket) => socket.readyState === WebSocket.OPEN)!;
+  await new Promise((resolve) => (one.once("close", resolve), one.close()));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(await open("10.0.0.1"), true);
+  for (const socket of opened) socket.terminate();
 });
 
 test("usage adds up by day", () => {
