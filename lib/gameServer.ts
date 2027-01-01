@@ -1,4 +1,5 @@
 import type { Sandbox } from "@vercel/sandbox";
+import { SENTRY_DSN } from "./sentry";
 
 /** The hosted game server: one Vercel Sandbox, because every game has to live in the same process. */
 export const SANDBOX = "game-server";
@@ -29,6 +30,8 @@ export async function startGameServer(sandbox: Sandbox, siteUrl: string): Promis
         DATABASE_PATH: `${HOME}/data/arcade.db`,
         ALLOWED_ORIGINS: siteUrl,
         KEEP_AWAKE_URL: `${siteUrl}/api/game-server`,
+        SENTRY_DSN: SENTRY_DSN.server,
+        SENTRY_ENVIRONMENT: process.env.VERCEL_ENV ?? "production",
         // Shared with the website, which signs players' passes with it.
         ...(process.env.PLAYER_PASS_SECRET && { PLAYER_PASS_SECRET: process.env.PLAYER_PASS_SECRET }),
       },

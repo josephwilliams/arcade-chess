@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { IDLE_CLOSE, type ClientMessage, type ServerMessage } from "@/shared/protocol";
 import { applyLooks } from "./looks";
 import { rememberBot } from "./myBot";
@@ -42,7 +43,16 @@ function playerToken(): string {
   return token;
 }
 
-const transmit = (message: ClientMessage) => socket!.send(JSON.stringify(message));
+/** A message's plain fields, for a breadcrumb. Never the pass or the browser's token. */
+const crumb = (message: ClientMessage | ServerMessage) =>
+  Object.fromEntries(
+    Object.entries(message).filter(([key, value]) => !["t", "pass", "token"].includes(key) && ["string", "number", "boolean"].includes(typeof value)),
+  );
+
+const transmit = (message: ClientMessage) => {
+  Sentry.addBreadcrumb({ category: "game.send", message: message.t, data: crumb(message) });
+  socket!.send(JSON.stringify(message));
+};
 
 /** A fresh pass each time: they only last a few minutes. */
 async function fetchAccount(): Promise<Account> {
@@ -56,6 +66,7 @@ async function fetchAccount(): Promise<Account> {
 
 async function hello() {
   account = await fetchAccount();
+  Sentry.setUser(account.id ? { id: account.id, username: account.name ?? undefined } : null);
   accountListeners.forEach((listener) => listener());
   if (socket?.readyState !== WebSocket.OPEN) return false;
   transmit({ t: "hello", token: playerToken(), ...(account.pass && { pass: account.pass }) });
@@ -98,7 +109,8 @@ async function connect() {
   connecting = true;
   try {
     open(await serverUrl());
-  } catch {
+  } catch (error) {
+    Sentry.logger.warn("Couldn't reach the game server", { attempt: attempts, error: String(error) });
     listeners.forEach((listener) => listener.onClose?.());
     retry();
   } finally {
@@ -109,6 +121,7 @@ async function connect() {
 function open(url: string) {
   socket = new WebSocket(url);
   socket.onopen = async () => {
+    Sentry.addBreadcrumb({ category: "game.socket", message: "connected", data: { attempts } });
     attempts = 0;
     if (!(await hello())) return;
     ready = true;
@@ -118,13 +131,19 @@ function open(url: string) {
   };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data) as ServerMessage;
+    Sentry.addBreadcrumb({ category: "game.receive", message: message.t, data: crumb(message), level: message.t === "error" ? "warning" : "info" });
+    if (message.t === "error") Sentry.logger.warn(`Game server said no: ${message.code}`);
+    if (message.t === "end") Sentry.logger.info(`Game over: ${message.result.reason}`, { winner: message.result.winner ?? "draw" });
     if (message.t === "profile") {
       rememberBot(message.profile);
       applyLooks(message.profile.looks);
     }
     listeners.forEach((listener) => listener.onMessage(message));
   };
-  socket.onclose = ({ code }) => {
+  socket.onclose = ({ code, reason }) => {
+    Sentry.addBreadcrumb({ category: "game.socket", message: "closed", data: { code, reason } });
+    // 1008 is the game server refusing something this page sent: a bug here, or someone poking at it.
+    if (code === 1008) Sentry.logger.error(`The game server closed the connection: ${reason}`);
     socket = null;
     ready = false;
     // Nothing was going on. The next message or page reconnects.

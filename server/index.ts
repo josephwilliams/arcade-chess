@@ -1,6 +1,9 @@
+import { startSentry } from "./log";
 import { Engines } from "./engine";
 import { startServer } from "./server";
 import { Store } from "./store";
+
+startSentry();
 
 const port = Number(process.env.PORT) || 3001;
 const engines = new Engines();

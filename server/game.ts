@@ -1,3 +1,4 @@
+import { log } from "./log";
 import { isMember } from "../lib/pass";
 import type { Chess } from "chessops/chess";
 import { makeFen } from "chessops/fen";
@@ -417,6 +418,14 @@ export class Game {
     const ratings = this.rate(result);
     this.players = null;
     this.broadcast({ t: "end", result, clocks, ratings, score: this.score });
+    const { id, timeControl, bot, mission, open } = this.options;
+    log.info(`Game over: ${result.reason}`, {
+      game: id,
+      winner: result.winner ?? "draw",
+      timeControl,
+      moves: this.moves.length,
+      kind: mission ? `story:${mission.id}` : bot ? `bot:${bot.level}` : open ? "matched" : "invite",
+    });
     if (result.reason !== "aborted") for (const color of COLORS) this.announce(color, this.prizes(color, result, clocks[color], ratings));
     this.options.onChange?.(this);
     this.options.onOver?.();

@@ -64,9 +64,13 @@ const BARE_CARD = {
   },
 };
 
-/** Opens the sign-in dialog from the one button it wraps. */
-export function SignInButton({ children }: { children: ReactElement<{ onClick?: () => void }> }) {
-  const [open, setOpen] = useState(false);
+/**
+ * Opens the sign-in dialog from the one button it wraps. With `resume`, it also opens by itself when the page comes
+ * back mid-sign-in, as it does from Google, so Clerk can finish (and turn a new Google account into a sign-up).
+ */
+export function SignInButton({ children, resume = false }: { children: ReactElement<{ onClick?: () => void }>; resume?: boolean }) {
+  // Only ever rendered in the browser, once Clerk has loaded, so the address is there to read.
+  const [open, setOpen] = useState(() => resume && location.hash.startsWith("#/"));
   return (
     <>
       {cloneElement(children, { onClick: () => setOpen(true) })}
@@ -146,7 +150,7 @@ export function SignInLink() {
   const { isLoaded, isSignedIn } = useAuth();
   if (!isLoaded || isSignedIn) return null;
   return (
-    <SignInButton>
+    <SignInButton resume>
       <button className="sign-in">Sign in</button>
     </SignInButton>
   );

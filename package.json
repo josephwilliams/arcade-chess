@@ -20,6 +20,8 @@
     "@clerk/nextjs": "^7.15.3",
     "@lichess-org/chessground": "^10.5.0",
     "@modelcontextprotocol/server": "^2",
+    "@sentry/nextjs": "11.30.0",
+    "@sentry/node": "11.30.0",
     "@vercel/sandbox": "5.3.1",
     "chessops": "^0.15.2",
     "jose": "^6.3.1",

@@ -28,7 +28,7 @@ const VCPUS = 4;
 const bundle = join(tmpdir(), "arcade-chess-server.mjs");
 execFileSync("node_modules/.bin/esbuild", [
   "server/index.ts", "--bundle", "--platform=node", "--format=esm", "--target=node24", `--outfile=${bundle}`, "--log-level=warning",
-  "--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
+  "--banner:js=import { createRequire as bannerRequire } from 'node:module'; const require = bannerRequire(import.meta.url);",
 ], { stdio: "inherit" });
 
 const sandbox = await Sandbox.getOrCreate({

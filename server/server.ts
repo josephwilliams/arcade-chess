@@ -1,3 +1,4 @@
+import { log, who } from "./log";
 import { WebSocketServer, type WebSocket } from "ws";
 import { isMember, memberToken, readPass } from "../lib/pass";
 import { EMOTES, THROWABLES } from "../shared/emotes";
@@ -77,6 +78,13 @@ function pack(message: ServerMessage): string {
   return text;
 }
 
+/** Sent too often to log each one: moves, glances at the lobby, and emotes. Games log how they end instead. */
+const QUIET = new Set<ClientMessage["t"]>(["move", "live", "top", "leaders", "past", "emote", "throw", "profile"]);
+
+/** A message's plain fields, for the log. */
+const details = (message: ClientMessage) =>
+  Object.fromEntries(Object.entries(message).filter(([key, value]) => key !== "t" && ["string", "number", "boolean"].includes(typeof value)));
+
 export function startServer(port: number, engines: GameEngines, store: Store, { origins, idleMs = IDLE_MS }: ServerOptions = {}): WebSocketServer {
   const lobby = new Lobby(engines, store);
   const server = new WebSocketServer({
@@ -132,8 +140,14 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
 
     socket.on("message", async (data) => {
       const message = parseMessage(data.toString());
-      if (!message) return socket.close(1008, "Invalid message");
-      if (!withinRate(["create", "bot", "story"].includes(message.t) ? RATE.newGame : 1)) return socket.close(1008, "Too many messages");
+      if (!message) {
+        log.warn("Closed a connection that sent an invalid message");
+        return socket.close(1008, "Invalid message");
+      }
+      if (!withinRate(["create", "bot", "story"].includes(message.t) ? RATE.newGame : 1)) {
+        log.warn("Closed a connection that sent too much, too fast", { last: message.t });
+        return socket.close(1008, "Too many messages");
+      }
       if (message.t === "hello") {
         // Signing in or out says hello again, as someone else: whatever the old self was doing stops.
         const before = identity;
@@ -145,6 +159,8 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
             lobby.unseek(was);
           }
           const member = pass ? await readPass(pass) : null;
+          if (pass && !member) log.warn("A pass didn't check out; playing as a guest");
+          log.info(member ? "Member said hello" : "Guest said hello", member ? { player: member.id, name: member.name ?? "" } : {});
           if (!member) return guest;
           const token = memberToken(member.id);
           store.setUsername(token, member.name);
@@ -155,6 +171,7 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
       if (!identity) return socket.close(1008, "Say hello first");
       // Waiting on the pass keeps messages in order: each waits for the same answer.
       const token = await identity;
+      if (!QUIET.has(message.t)) log.info(`Player: ${message.t}`, { player: who(token), game: current?.options.id ?? "", ...details(message) });
 
       switch (message.t) {
         // Online play is for members. Guests can still play the bots.
