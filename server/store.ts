@@ -7,6 +7,7 @@ import { today } from "../shared/dares";
 import { DEFAULT_LOOKS, type LookKind, type Looks } from "../shared/looks";
 import { isMember } from "../lib/pass";
 import { nameFrom } from "../shared/names";
+import { startingBot } from "../shared/wardrobe";
 import type { Color, EndReason, HistoryGame, Leader, PastGame, PlayerInfo, Profile, PublicProfile, RatingChange, Standing, TimeControlId } from "../shared/protocol";
 import type { Slot } from "../shared/wardrobe";
 import type { ServerStats } from "../shared/admin";
@@ -463,7 +464,7 @@ export class Store {
 
   private row(token: string): PlayerRow {
     const id = key(token);
-    this.prepare("INSERT INTO players (id, name, bot, rating) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(id, newSeed(), newSeed(), START_RATING);
+    this.prepare("INSERT INTO players (id, name, bot, rating) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(id, newSeed(), startingBot(newSeed()), START_RATING);
     return this.prepare("SELECT * FROM players WHERE id = ?").get(id) as unknown as PlayerRow;
   }
 }

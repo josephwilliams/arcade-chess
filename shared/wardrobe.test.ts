@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WEAPON_DRAWINGS } from "../lib/goos";
+import { gooColor, skinCount, WEAPON_DRAWINGS } from "../lib/goos";
 import { FEATS } from "../server/feats";
-import { isUnlocked, WARDROBE, WEAPONS } from "./wardrobe";
+import { isUnlocked, startingBot, WARDROBE, WEAPONS } from "./wardrobe";
 
 test("every weapon is earned by a real feat, one feat each, and is drawn", () => {
   const feats = new Set(FEATS.map(({ id }) => id));
@@ -23,4 +23,11 @@ test("a weapon stays locked until its feat is found", () => {
 
 test("every slot's items have unique ids", () => {
   for (const [slot, items] of Object.entries(WARDROBE)) assert.equal(new Set(items.map(({ id }) => id)).size, items.length, slot);
+});
+
+test("no one starts as the near-white goo, which looks like a ghost", () => {
+  assert.equal(skinCount("goo"), 10);
+  assert.equal(gooColor({ bot: 8, goo: "goo" }), "#f3ecff");
+  for (let seed = 0; seed < 100; seed++) assert.notEqual(startingBot(seed) % 10, 8);
+  assert.equal(startingBot(41), 41);
 });

@@ -258,6 +258,13 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
   }
+  /*
+   * One splash of colour across the whole page of cards, off centre behind the octopus, seen only through the cards:
+   * each card's background is the same picture, shifted by where the card sits (set by the lobby as it lays out).
+   */
+  .lobby {
+    --splash: radial-gradient(ellipse 80% 75% at 30% 14%, rgb(255 70 150 / 0.3), rgb(120 60 235 / 0.24) 45%, rgb(60 90 255 / 0.1) 70%, transparent 95%);
+  }
   .tile {
     display: grid;
     align-content: start;
@@ -266,6 +273,10 @@
     grid-template-columns: minmax(0, 1fr);
     border-radius: 1.5rem;
     background: var(--box);
+
+    .lobby & {
+      background: var(--splash) var(--splash-at, 0 0) / var(--splash-size, 100% 100%) no-repeat, var(--box);
+    }
   }
   .blurb {
     display: grid;
@@ -294,12 +305,7 @@
       image-rendering: pixelated;
     }
   }
-  /* The title card: a violet dusk over the navy, glowing pink behind the octopus. */
   .play-tile {
-    background:
-      radial-gradient(90% 45% at 50% 28%, rgb(255 70 150 / 0.2), transparent 70%),
-      linear-gradient(180deg, #2a1c66 0%, #1a1850 40%, var(--box) 75%);
-
     .hero {
       width: min(100%, 24rem);
       justify-self: center;
@@ -423,6 +429,10 @@
     background: repeating-conic-gradient(#2a74ff 0 25%, var(--blue) 0 50%) 0 0 / 3rem 3rem;
     color: #dbe6ff;
 
+    .lobby & {
+      background: var(--splash) var(--splash-at, 0 0) / var(--splash-size, 100% 100%) no-repeat, repeating-conic-gradient(#2a74ff 0 25%, var(--blue) 0 50%) 0 0 / 3rem 3rem;
+    }
+
     .rank-card,
     > .placeholder {
       grid-column: 1 / -1;
@@ -469,10 +479,15 @@
     margin-top: 0.75rem;
     color: var(--text);
 
-    /* Held at the height of a goo, so nothing moves when the card fills in. */
-    &:empty,
-    &:is(p) {
+    &:empty {
       min-height: 5.25rem;
+    }
+    /* A guest's line sits under the dare's words, in line with them. */
+    &.prize {
+      display: block;
+      margin-top: 0.5rem;
+      padding-left: 2.75rem;
+      font-size: 1.125rem;
     }
     /* Your goo, holding what the run is for: whole, at the size it's drawn without cropping to the head. */
     .pixelbot {
@@ -495,6 +510,9 @@
         background: var(--yellow);
       }
     }
+  }
+  .dare-tile {
+    align-content: center;
   }
   .story-tile {
     grid-template-columns: auto minmax(0, 1fr);
@@ -635,11 +653,13 @@
     /* Sized to the card's height, which holds steady as it widens, so his head always fits. */
     .bots-octopus {
       top: 50%;
-      right: -8.5rem;
+      right: auto;
+      /* His head, about 6rem wide, starts just past where the buttons end. */
+      left: calc(66% + 4.25rem);
       width: auto;
       height: 127%;
       aspect-ratio: 2;
-      translate: 0 -40%;
+      translate: -50% -40%;
     }
   }
 

@@ -103,3 +103,9 @@ export const WARDROBE: Record<Slot, Item[]> = { goo: GOOS, piece: PIECES, hat: H
 
 export const isUnlocked = ({ badges = 0, badge }: Item, found: Record<string, number>) =>
   badge ? [badge].flat().some((id) => found[id]) : Object.keys(found).length >= badges;
+
+/** The plain goo comes in ten colourways. The ninth is near white and reads as a ghost, so no one starts in it. */
+const PLAIN_SKINS = 10;
+const GHOST_SKIN = 8;
+/** A new player's colourway, from a random seed: anything but the ghost. */
+export const startingBot = (seed: number) => (seed % PLAIN_SKINS === GHOST_SKIN ? seed + 1 : seed);

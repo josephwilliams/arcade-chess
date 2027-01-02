@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { lastProfile, send, subscribe } from "@/lib/socket";
 import { prepareAudio } from "@/lib/sound";
 import { DARE_RUNS, dareFor, nextDareRun, today } from "@/shared/dares";
@@ -103,6 +103,28 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
     };
   }, [router]);
 
+  // The splash behind the cards: each card is told where it sits in the lobby, so together they show one picture.
+  // After every render, as cards come and go, and whenever the lobby changes size.
+  const playTile = useRef<HTMLElement>(null);
+  const placeSplash = () => {
+    const lobby = playTile.current?.closest<HTMLElement>(".lobby");
+    if (!lobby) return;
+    const box = lobby.getBoundingClientRect();
+    lobby.style.setProperty("--splash-size", `${box.width}px ${box.height}px`);
+    for (const tile of lobby.querySelectorAll<HTMLElement>(".tile")) {
+      const at = tile.getBoundingClientRect();
+      tile.style.setProperty("--splash-at", `${box.left - at.left}px ${box.top - at.top}px`);
+    }
+  };
+  useLayoutEffect(placeSplash);
+  useEffect(() => {
+    const lobby = playTile.current?.closest(".lobby");
+    if (!lobby) return;
+    const watch = new ResizeObserver(() => placeSplash());
+    watch.observe(lobby);
+    return () => watch.disconnect();
+  }, []);
+
   const terms = { timeControl, variant };
   const guest = profile ? !profile.member : false;
   const others = live.filter(({ id }) => id !== top?.id);
@@ -157,7 +179,7 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
 
   return (
     <>
-      <section className="tile play-tile" aria-label="Play">
+      <section ref={playTile} className="tile play-tile" aria-label="Play">
         {hero}
         {seeking ? looking : choose}
         {!online && <p className="offline" role="status">Can’t reach the game server. Retrying…</p>}
@@ -239,7 +261,7 @@ function DareRun({ streak, profile }: { streak: number; profile: Profile }) {
   if (!next) return <p className="dare-run">{streak} days in a row. You have every dare weapon.</p>;
   const from = DARE_RUNS[DARE_RUNS.indexOf(next) - 1]?.days ?? 0;
   // A guest sees only that there's a prize: no goo, no weapon, until they sign in.
-  if (!profile.member) return <p className="dare-run">Sign in to unlock a prize</p>;
+  if (!profile.member) return <p className="dare-run prize">Sign in to unlock a prize</p>;
   const label = streak ? `Day ${streak} of ${next.days} for the ${next.name}` : `Do ${next.days} days in a row for the ${next.name}`;
   return (
     <div className="dare-run">
