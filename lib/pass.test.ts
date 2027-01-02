@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SignJWT } from "jose";
-import { isMember, makeLoadReport, makePass, memberToken, readLoadReport, readPass } from "./pass";
+import { isMember, makeServerReport, makePass, memberToken, readServerReport, readPass } from "./pass";
 
 process.env.PLAYER_PASS_SECRET = "a-secret-only-for-this-test";
 
@@ -38,10 +38,10 @@ test("members' tokens are told apart from guests'", () => {
   assert.notEqual(memberToken("user_1"), memberToken("user_2"));
 });
 
-test("the game server's load reports are signed, read back, and never pass as a player", async () => {
-  const report = await makeLoadReport(0.42);
-  assert.equal(await readLoadReport(report), 0.42);
+test("the game server's reports are signed, read back, and never pass as a player", async () => {
+  const report = await makeServerReport({ load: 0.42, online: 12, games: 300 });
+  assert.deepEqual(await readServerReport(report), { load: 0.42, online: 12, games: 300 });
   assert.equal(await readPass(report), null);
-  assert.equal(await readLoadReport(await makePass({ id: "user_1", name: "a" })), null);
-  assert.equal(await readLoadReport(report.slice(0, -2) + "xx"), null);
+  assert.equal(await readServerReport(await makePass({ id: "user_1", name: "a" })), null);
+  assert.equal(await readServerReport(report.slice(0, -2) + "xx"), null);
 });

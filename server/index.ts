@@ -1,4 +1,4 @@
-import { makeLoadReport } from "../lib/pass";
+import { makeServerReport } from "../lib/pass";
 import { startSentry } from "./log";
 import { Engines } from "./engine";
 import { startServer } from "./server";
@@ -11,22 +11,27 @@ const engines = new Engines();
 
 void engines.ready.then(() => {
   const origins = process.env.ALLOWED_ORIGINS?.split(",");
-  const server = startServer(port, engines, new Store(), { origins });
+  const store = new Store();
+  const server = startServer(port, engines, store, { origins });
   // A host that sleeps when unused is kept awake for as long as anyone is connected.
   const keepAwake = process.env.KEEP_AWAKE_URL;
   if (keepAwake) {
-    // With each, the busiest minute since the last, so the website can size the next session to the load.
+    // With each, the busiest minute and the most people on since the last, so the website can size the next session
+    // to the load, and tell the owner about milestones.
     let busiest = 0;
+    let online = 0;
     let sample = process.cpuUsage();
     setInterval(() => {
       const now = process.cpuUsage();
       busiest = Math.max(busiest, (now.user - sample.user + now.system - sample.system) / 60e6);
+      online = Math.max(online, server.clients.size);
       sample = now;
     }, 60_000).unref();
     setInterval(async () => {
       if (!server.clients.size) return;
-      const report = await makeLoadReport(busiest).catch(() => null);
+      const report = await makeServerReport({ load: busiest, online: Math.max(online, server.clients.size), games: store.gamesPlayed() }).catch(() => null);
       busiest = 0;
+      online = 0;
       fetch(keepAwake, { method: "POST", headers: report ? { "x-load": report } : {} }).catch((error) => console.error("Could not stay awake:", error.message));
     }, 5 * 60_000);
   }

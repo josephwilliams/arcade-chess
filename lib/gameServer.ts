@@ -1,6 +1,9 @@
 import type { Sandbox } from "@vercel/sandbox";
 import { readScale, sizeFor, type ScaleState, type Size, type SizeSetting } from "../shared/scale";
+import { passed, readSeen, writeSeen, type Count } from "../shared/milestones";
+import type { ServerReport } from "./pass";
 import { SENTRY_DSN } from "./sentry";
+import { notify } from "./tinyowl";
 
 /** The hosted game server: one Vercel Sandbox, because every game has to live in the same process. */
 export const SANDBOX = "game-server";
@@ -22,9 +25,17 @@ export async function startGameServer(sandbox: Sandbox, siteUrl: string): Promis
   // Asleep, it can change size: a running machine keeps its size until its next session.
   if (sandbox.status !== "running") {
     const { setting, peak } = readScale(sandbox.tags);
-    const size = sizeFor(setting, peak, sandbox.vcpus ?? VCPUS);
+    const was = sandbox.vcpus ?? VCPUS;
+    const size = sizeFor(setting, peak, was);
     // Each session measures its own busiest minute, for the next wake to go by.
-    await sandbox.update({ ...(size !== sandbox.vcpus && { resources: { vcpus: size } }), tags: { ...sandbox.tags, peak: "0" } });
+    await sandbox.update({ ...(size !== was && { resources: { vcpus: size } }), tags: { ...sandbox.tags, peak: "0" } });
+    // Bigger costs more, so the owner hears about it. Smaller is the point of auto, and goes unsaid.
+    if (size > was) {
+      void notify(
+        `game server woke at ${size} vCPUs`,
+        setting === "auto" ? `Up from ${was}: the last session's busiest minute used ${peak} cores.` : `Up from ${was}, as set on the admin page.`,
+      );
+    }
   }
   if (sandbox.status !== "running" || !(await isUp(sandbox))) {
     // If two visitors get here together the second copy finds the port taken and exits.
@@ -70,11 +81,40 @@ const gameServer = async () => {
   return Sandbox.get({ name: SANDBOX });
 };
 
-/** Keeps the busiest minute the game server has reported this session, for auto to size the next one by. */
-export async function recordLoad(cores: number) {
+/** Past this share of its cores for a minute, the server is running hot and the owner hears about it, once a session. */
+const HOT = 0.8;
+const NAMES: Record<Count, string> = { online: "people on at once", games: "games played", accounts: "accounts" };
+
+/**
+ * Keeps the busiest minute the game server has reported this session, for auto to size the next one by, and tells the
+ * owner when it runs hot or passes a milestone. All of it lives in the machine's tags (it allows five), so the
+ * website needs no database of its own.
+ */
+export async function recordReport({ load, online, games }: ServerReport, accounts: number | null) {
   const sandbox = await gameServer();
-  const { peak } = readScale(sandbox.tags);
-  if (cores > (peak ?? 0)) await sandbox.update({ tags: { ...sandbox.tags, peak: cores.toFixed(2) } });
+  const tags = { ...sandbox.tags };
+  const alerts: [string, string][] = [];
+  const peak = readScale(tags).peak ?? 0;
+  const cores = sandbox.vcpus ?? VCPUS;
+  if (load > peak) {
+    tags.peak = load.toFixed(2);
+    if (load > cores * HOT && peak <= cores * HOT) {
+      alerts.push([
+        "game server running hot",
+        `Its busiest minute used ${load.toFixed(1)} of ${cores} vCPUs.${readScale(tags).setting === "auto" ? " Auto will wake it bigger next time;" : ""} To resize now, use the admin page.`,
+      ]);
+    }
+  }
+  const seen = readSeen(tags.seen);
+  for (const [key, count] of [["online", online], ["games", games], ["accounts", accounts]] as const) {
+    const milestone = count === null ? null : passed(seen[key], count);
+    if (milestone === null) continue;
+    seen[key] = milestone;
+    alerts.push([`${milestone.toLocaleString("en")} ${NAMES[key]}`, `Now ${count!.toLocaleString("en")}.`]);
+  }
+  tags.seen = writeSeen(seen);
+  if (JSON.stringify(tags) !== JSON.stringify(sandbox.tags ?? {})) await sandbox.update({ tags });
+  await Promise.all(alerts.map(([title, body]) => notify(title, body)));
 }
 
 

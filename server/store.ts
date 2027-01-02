@@ -303,6 +303,10 @@ export class Store {
   }
 
   /** The database's side of the admin dashboard. */
+  gamesPlayed(): number {
+    return (this.prepare("SELECT COUNT(*) AS n FROM games").get() as { n: number }).n;
+  }
+
   stats(now = Date.now()): Pick<ServerStats, "players" | "games" | "ratings" | "badges" | "usage"> {
     const days = Array.from({ length: 30 }, (_, i) => new Date(now - (29 - i) * 86_400_000).toISOString().slice(0, 10));
     const since = Date.parse(`${days[0]}T00:00:00Z`);
