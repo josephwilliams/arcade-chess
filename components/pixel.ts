@@ -222,6 +222,7 @@ export function drawWobbled(ctx: CanvasRenderingContext2D, sprite: HTMLCanvasEle
 /** Resolves a next/font CSS variable and makes sure the face is ready for canvas use. */
 export function canvasFont(variable: string): string {
   const family = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
-  void document.fonts.load(`40px ${family}`, "ARCADE");
+  // A face that fails to download (blocked, offline, a crawler) leaves the canvas on its fallback: nothing to report.
+  document.fonts.load(`40px ${family}`, "ARCADE").catch(() => {});
   return family;
 }
