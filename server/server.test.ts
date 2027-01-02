@@ -605,7 +605,7 @@ test("a forget pass only forgets: it can't sign anyone in, and a player's pass c
   assert.equal(await intruder.closed(), 1008);
 });
 
-test("members choose their board, tint and pieces; guests only their pieces", async () => {
+test("members and guests alike choose their board, tint and pieces", async () => {
   const member = await TestClient.connect(url, randomUUID(), { name: "looker" });
   const guest = await TestClient.connect(url, randomUUID(), { guest: true });
   for (const client of [member, guest]) {
@@ -615,7 +615,7 @@ test("members choose their board, tint and pieces; guests only their pieces", as
   }
   const crisp = (m: { profile: { looks: { pieces: string } } }) => m.profile.looks.pieces === "crisp";
   assert.deepEqual((await member.next("profile", crisp)).profile.looks, { board: "wood", pieces: "crisp", tint: "neon" });
-  assert.deepEqual((await guest.next("profile", crisp)).profile.looks, { board: "arcade", pieces: "crisp", tint: "classic" });
+  assert.deepEqual((await guest.next("profile", crisp)).profile.looks, { board: "wood", pieces: "crisp", tint: "neon" });
   member.close();
   guest.close();
 });

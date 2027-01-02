@@ -5,7 +5,7 @@ import { cpus, loadavg } from "node:os";
 import { isMember, memberToken, readAdminPass, readForgetPass, readPass } from "../lib/pass";
 import type { ServerStats } from "../shared/admin";
 import { EMOTES, tauntSent, tauntWait, THROWABLES } from "../shared/emotes";
-import { isLook, MEMBERS_ONLY } from "../shared/looks";
+import { isLook } from "../shared/looks";
 import { BOT_LEVELS, IDLE_CLOSE, TIME_CONTROLS, VARIANTS, type ClientMessage, type ServerMessage } from "../shared/protocol";
 import { solves } from "../shared/stasis";
 import { isOpen, missionById } from "../shared/story";
@@ -308,7 +308,7 @@ export function startServer(
           return connection.send({ t: "profile", profile: store.profile(token) });
         }
         case "look":
-          if (isMember(token) || !MEMBERS_ONLY[message.kind]) store.look(token, message.kind, message.id);
+          store.look(token, message.kind, message.id);
           return connection.send({ t: "profile", profile: store.profile(token) });
         case "reroll":
           if (isMember(token)) store.reroll(token, message.what);

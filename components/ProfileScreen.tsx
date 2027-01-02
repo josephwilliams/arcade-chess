@@ -10,7 +10,7 @@ import { onSettingChange, pinnedSong, pinSong, playFromHere, stopMusic } from "@
 import { TRACKS } from "@/lib/tracks";
 import { lastProfile, send, subscribe } from "@/lib/socket";
 import type { Profile, TimeControlId } from "@/shared/protocol";
-import { LOOK_CHOICES, MEMBERS_ONLY, TINTS, type Choice, type LookKind } from "@/shared/looks";
+import { LOOK_CHOICES, TINTS, type Choice, type LookKind } from "@/shared/looks";
 import { isUnlocked, WARDROBE, type Item, type Slot } from "@/shared/wardrobe";
 import { SignInWall, useAccount, UsernameForm } from "./Account";
 import { Badge } from "./Badge";
@@ -266,27 +266,24 @@ function LookPreview() {
   return <div ref={element} className="cg-wrap look-preview" />;
 }
 
-/** How the board and pieces look, everywhere. Crisp pieces are for everyone; colours are for members. */
+/** How the board and pieces look, everywhere. All of it is free, for guests too. */
 function LooksPicker({ profile }: { profile: Profile }) {
   return (
     <section className="looks-picker">
       <h2>Board and pieces</h2>
       <LookPreview />
-      {!profile.member && <p>Anyone can switch to crisp pieces. Sign in to pick board and piece colours.</p>}
-      {(Object.keys(LOOK_CHOICES) as LookKind[]).map((kind) => {
-        const locked = MEMBERS_ONLY[kind] && !profile.member;
-        return (
-          <fieldset key={kind} className="looks" disabled={locked}>
-            <legend>{LOOK_TITLES[kind]}</legend>
-            {LOOK_CHOICES[kind].map((choice) => (
-              <button key={choice.id} className="button" aria-pressed={profile.looks[kind] === choice.id} onClick={() => send({ t: "look", kind, id: choice.id })}>
-                <LookSample kind={kind} choice={choice} />
-                {choice.name}
-              </button>
-            ))}
-          </fieldset>
-        );
-      })}
+      <p>Every board and piece style is free, for everyone.</p>
+      {(Object.keys(LOOK_CHOICES) as LookKind[]).map((kind) => (
+        <fieldset key={kind} className="looks">
+          <legend>{LOOK_TITLES[kind]}</legend>
+          {LOOK_CHOICES[kind].map((choice) => (
+            <button key={choice.id} className="button" aria-pressed={profile.looks[kind] === choice.id} onClick={() => send({ t: "look", kind, id: choice.id })}>
+              <LookSample kind={kind} choice={choice} />
+              {choice.name}
+            </button>
+          ))}
+        </fieldset>
+      ))}
     </section>
   );
 }

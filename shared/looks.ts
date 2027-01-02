@@ -47,8 +47,5 @@ export type LookKind = keyof Looks;
 
 export const DEFAULT_LOOKS: Looks = { board: "arcade", pieces: "pixel", tint: "classic" };
 export const LOOK_CHOICES: Record<LookKind, readonly Choice[]> = { board: BOARDS, pieces: PIECE_SETS, tint: TINTS };
-/** Only crisp pieces are for everyone: they're for reading the board, not for show. */
-export const MEMBERS_ONLY: Record<LookKind, boolean> = { board: true, pieces: false, tint: true };
-
 export const isLook = (kind: unknown, id: unknown): kind is LookKind =>
   typeof kind === "string" && Object.hasOwn(LOOK_CHOICES, kind) && LOOK_CHOICES[kind as LookKind].some((choice) => choice.id === id);

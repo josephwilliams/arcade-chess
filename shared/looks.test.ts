@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BOARDS, DEFAULT_LOOKS, isLook, LOOK_CHOICES, MEMBERS_ONLY, PIECE_SETS, TINTS } from "./looks";
+import { BOARDS, DEFAULT_LOOKS, isLook, LOOK_CHOICES, PIECE_SETS, TINTS } from "./looks";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -36,7 +36,6 @@ test("boards have two different square colours, and tints three stops a side", (
   }
 });
 
-test("anyone picks crisp pieces, but board colours and tints are for members", () => {
-  assert.deepEqual(MEMBERS_ONLY, { board: true, pieces: false, tint: true });
+test("the piece sets are pixel and crisp", () => {
   assert.deepEqual(PIECE_SETS.map(({ id }) => id), ["pixel", "crisp"]);
 });
