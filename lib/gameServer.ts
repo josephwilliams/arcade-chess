@@ -13,6 +13,9 @@ export const HOME = "/vercel";
 export const VCPUS: Size = 2;
 /** It sleeps this long after the last connection, and its disk is saved. */
 export const AWAKE_MS = 15 * 60_000;
+const DATABASE = `${HOME}/data/arcade.db`;
+/** The database only changes while the server is awake, so while it is, a copy goes to Blob at most this often. */
+const BACKUP_MS = 60 * 60_000;
 
 /** A WebSocket server answers a plain request with "426 Upgrade Required". */
 async function isUp(sandbox: Sandbox) {
@@ -48,7 +51,7 @@ export async function startGameServer(sandbox: Sandbox, siteUrl: string): Promis
         NODE_ENV: "production",
         PORT: String(PORT),
         STOCKFISH_PATH: `${HOME}/stockfish`,
-        DATABASE_PATH: `${HOME}/data/arcade.db`,
+        DATABASE_PATH: DATABASE,
         // The old address too, for tabs still open on it; it redirects here now.
         ALLOWED_ORIGINS: [siteUrl, "https://arcade-chess-sigma.vercel.app"].join(","),
         KEEP_AWAKE_URL: `${siteUrl}/api/game-server`,
@@ -83,14 +86,14 @@ const gameServer = async () => {
 
 /** Past this share of its cores for a minute, the server is running hot and the owner hears about it, once a session. */
 const HOT = 0.8;
-const NAMES: Record<Count, string> = { online: "people on at once", games: "games played", accounts: "accounts" };
+const NAMES: Record<Count, string> = { playing: "people playing at once", games: "games played", accounts: "accounts" };
 
 /**
  * Keeps the busiest minute the game server has reported this session, for auto to size the next one by, and tells the
- * owner when it runs hot or passes a milestone. All of it lives in the machine's tags (it allows five), so the
- * website needs no database of its own.
+ * owner when it runs hot or passes a milestone. Backs up the database, once an hour at most. All of it lives in the
+ * machine's tags (it allows five: scale, peak, seen and backup), so the website needs no database of its own.
  */
-export async function recordReport({ load, online, games }: ServerReport, accounts: number | null) {
+export async function recordReport({ load, playing, games }: ServerReport, accounts: number | null) {
   const sandbox = await gameServer();
   const tags = { ...sandbox.tags };
   const alerts: [string, string][] = [];
@@ -106,17 +109,40 @@ export async function recordReport({ load, online, games }: ServerReport, accoun
     }
   }
   const seen = readSeen(tags.seen);
-  for (const [key, count] of [["online", online], ["games", games], ["accounts", accounts]] as const) {
+  for (const [key, count] of [["playing", playing], ["games", games], ["accounts", accounts]] as const) {
     const milestone = count === null ? null : passed(seen[key], count);
     if (milestone === null) continue;
     seen[key] = milestone;
     alerts.push([`${milestone.toLocaleString("en")} ${NAMES[key]}`, `Now ${count!.toLocaleString("en")}.`]);
   }
   tags.seen = writeSeen(seen);
+  if (Date.now() - Number(tags.backup ?? 0) > BACKUP_MS) {
+    // Stamped even when it fails, so a broken backup is retried, and told of, once an hour rather than every report.
+    tags.backup = String(Date.now());
+    await backUp(sandbox).catch((error) => alerts.push(["backup failed", `The database wasn't copied: ${error.message}`]));
+  }
   if (JSON.stringify(tags) !== JSON.stringify(sandbox.tags ?? {})) await sandbox.update({ tags });
   await Promise.all(alerts.map(([title, body]) => notify(title, body)));
 }
 
+/**
+ * Copies the database, whole and consistent even mid-game, to private Blob: a file a day, holding the day's last copy,
+ * kept for good. To restore one, stop the server and put it back at DATABASE.
+ */
+async function backUp(sandbox: Sandbox) {
+  const copy = "/tmp/backup.db";
+  const script = `require("fs").rmSync("${copy}",{force:true});new (require("node:sqlite").DatabaseSync)("${DATABASE}").exec("VACUUM INTO '${copy}'")`;
+  const made = await sandbox.runCommand({ cmd: "node", args: ["-e", script] });
+  if (made.exitCode !== 0) throw new Error((await made.stderr()).trim() || `exit ${made.exitCode}`);
+  const bytes = await sandbox.readFileToBuffer({ path: copy });
+  if (!bytes) throw new Error("the copy wasn't there to read");
+  const { put } = await import("@vercel/blob");
+  await put(`backups/arcade-${new Date().toISOString().slice(0, 10)}.db`, bytes, {
+    access: "private",
+    allowOverwrite: true,
+    contentType: "application/vnd.sqlite3",
+  });
+}
 
 export async function scaleState(): Promise<ScaleState> {
   const sandbox = await gameServer();

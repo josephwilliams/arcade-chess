@@ -103,6 +103,12 @@ export class Lobby {
     };
   }
 
+  /** People in a game right now: two in each game between people, one in each against a bot or in the story. */
+  players() {
+    const { people, bots } = this.census();
+    return people * 2 + bots;
+  }
+
   /** Quick-match games in progress. Invite games stay private to whoever has the link. */
   live(): ServerMessage {
     if (!this.listed || Date.now() >= this.listed.until) {

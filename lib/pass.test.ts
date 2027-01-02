@@ -39,8 +39,8 @@ test("members' tokens are told apart from guests'", () => {
 });
 
 test("the game server's reports are signed, read back, and never pass as a player", async () => {
-  const report = await makeServerReport({ load: 0.42, online: 12, games: 300 });
-  assert.deepEqual(await readServerReport(report), { load: 0.42, online: 12, games: 300 });
+  const report = await makeServerReport({ load: 0.42, playing: 12, games: 300 });
+  assert.deepEqual(await readServerReport(report), { load: 0.42, playing: 12, games: 300 });
   assert.equal(await readPass(report), null);
   assert.equal(await readServerReport(await makePass({ id: "user_1", name: "a" })), null);
   assert.equal(await readServerReport(report.slice(0, -2) + "xx"), null);

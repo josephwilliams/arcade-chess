@@ -1073,3 +1073,17 @@ test("a forged pass is a guest, and signing in mid-visit says hello as the membe
   assert.deepEqual([profile.member, profile.name], [true, "late_joiner"]);
   forged.close();
 });
+
+test("people playing counts two in a game between people and one in a game against a bot", () => {
+  const store = new Store(":memory:");
+  const lobby = new Lobby(idle, store);
+  const terms = { timeControl: "3+0", variant: "standard" } as const;
+  const me: Connection = { send: () => {} };
+  lobby.playBot(MINE, terms, "easy").connect(me, MINE);
+  let id = "";
+  const people = [0, 1].map((n) => ({ token: memberToken(`counted-player-number-${n}`), connection: { send: (m) => m.t === "created" && (id = m.id) } as Connection }));
+  for (const { token, connection } of people) lobby.seek(token, connection, terms);
+  for (const { token, connection } of people) lobby.find(id)!.connect(connection, token);
+  assert.equal(lobby.players(), 3);
+  lobby.abortAll();
+});

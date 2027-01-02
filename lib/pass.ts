@@ -84,7 +84,7 @@ export interface ServerReport {
   /** The busiest minute, in cores busy: the next session is sized by it. */
   load: number;
   /** The most people connected at once. */
-  online: number;
+  playing: number;
   /** Games played, ever. */
   games: number;
 }
@@ -92,10 +92,10 @@ export interface ServerReport {
 const isCount = (n: unknown, max: number): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n < max;
 
 /** Signed, so nobody else can move the server's size or set off an alert. Good for a minute. */
-export async function makeServerReport({ load, online, games }: ServerReport): Promise<string> {
+export async function makeServerReport({ load, playing, games }: ServerReport): Promise<string> {
   const key = secret();
   if (!key) throw new Error("PLAYER_PASS_SECRET is not set");
-  return new SignJWT({ load, online, games }).setProtectedHeader({ alg: "HS256" }).setSubject("game-server").setIssuedAt().setExpirationTime("1m").sign(key);
+  return new SignJWT({ load, playing, games }).setProtectedHeader({ alg: "HS256" }).setSubject("game-server").setIssuedAt().setExpirationTime("1m").sign(key);
 }
 
 /** A genuine report, or null. */
@@ -104,9 +104,9 @@ export async function readServerReport(report: string): Promise<ServerReport | n
   if (!key) return null;
   try {
     const { payload } = await jwtVerify(report, key, { algorithms: ["HS256"] });
-    const { load, online, games, sub, admin, forget } = payload;
-    if (sub !== "game-server" || admin || forget || !isCount(load, 1000) || !isCount(online, 1e7) || !isCount(games, 1e12)) return null;
-    return { load, online, games };
+    const { load, playing, games, sub, admin, forget } = payload;
+    if (sub !== "game-server" || admin || forget || !isCount(load, 1000) || !isCount(playing, 1e7) || !isCount(games, 1e12)) return null;
+    return { load, playing, games };
   } catch {
     return null;
   }

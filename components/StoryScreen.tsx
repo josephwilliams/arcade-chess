@@ -52,14 +52,22 @@ export function StoryScreen() {
     };
   }, [router]);
 
-  if (!me) return <main className="notice"><h1>Story mode</h1><p>Dialing Port Gambit…</p></main>;
+  // Until there's progress to show, and for a guest, the page is laid out as the map will be, so nothing moves.
+  if (!me) {
+    return (
+      <StoryFrame>
+        <section className="job">
+          <p role="status">Dialing Port Gambit…</p>
+        </section>
+      </StoryFrame>
+    );
+  }
   // Progress through the missions is kept on an account.
   if (!me.member) {
     return (
-      <main className="notice">
-        <h1>Story mode</h1>
+      <StoryFrame map>
         <SignInWall title="Sign in to save the planet">Aliens are taking Earth one chess game at a time. Sign in to fight them off, and keep your progress.</SignInWall>
-      </main>
+      </StoryFrame>
     );
   }
 
@@ -191,6 +199,22 @@ export function StoryScreen() {
         {!next && <p>You’ve finished the whole story. Nice work.</p>}
         <Link href="/profile">See what you’ve unlocked</Link>
       </section>
+    </main>
+  );
+}
+
+/** The map screen's frame: its part buttons held in place unseen, the first part's map (seen only if `map`), and what's given beside it. */
+function StoryFrame({ map = false, children }: { map?: boolean; children: React.ReactNode }) {
+  return (
+    <main className="story">
+      <h1 className="sr-only">Story mode</h1>
+      <div className="parts placeholder" aria-hidden>
+        {PARTS.map((name) => <span key={name} className="button">{name}</span>)}
+      </div>
+      <div className={map ? "city" : "city placeholder"}>
+        <StoryMap part={0} done={0} />
+      </div>
+      {children}
     </main>
   );
 }

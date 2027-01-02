@@ -11,8 +11,8 @@ test("a milestone is passed once, and a jump past several names only the biggest
 });
 
 test("what's been announced round-trips through one tag, and junk reads as nothing yet", () => {
-  const seen = { online: 50, games: 250, accounts: 10 };
+  const seen = { playing: 50, games: 250, accounts: 10 };
   assert.deepEqual(readSeen(writeSeen(seen)), seen);
-  assert.deepEqual(readSeen(undefined), { online: 0, games: 0, accounts: 0 });
-  assert.deepEqual(readSeen("online:lots,who:5,games:25"), { online: 0, games: 25, accounts: 0 });
+  assert.deepEqual(readSeen(undefined), { playing: 0, games: 0, accounts: 0 });
+  assert.deepEqual(readSeen("playing:lots,who:5,games:25"), { playing: 0, games: 25, accounts: 0 });
 });

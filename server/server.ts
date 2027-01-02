@@ -111,7 +111,12 @@ const QUIET = new Set<ClientMessage["t"]>(["move", "live", "top", "leaders", "pa
 const details = (message: ClientMessage) =>
   Object.fromEntries(Object.entries(message).filter(([key, value]) => key !== "t" && ["string", "number", "boolean"].includes(typeof value)));
 
-export function startServer(port: number, engines: GameEngines, store: Store, { origins, idleMs = IDLE_MS }: ServerOptions = {}): WebSocketServer {
+export function startServer(
+  port: number,
+  engines: GameEngines,
+  store: Store,
+  { origins, idleMs = IDLE_MS }: ServerOptions = {},
+): WebSocketServer & { players(): number } {
   const lobby = new Lobby(engines, store);
   const perAddress = new Map<string, number>();
   const server = new WebSocketServer({
@@ -357,5 +362,5 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
   };
 
   server.on("close", () => (clearInterval(heartbeat), clearInterval(meter), lobby.abortAll()));
-  return server;
+  return Object.assign(server, { players: () => lobby.players() });
 }
