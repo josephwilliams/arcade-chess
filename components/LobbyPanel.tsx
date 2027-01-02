@@ -195,7 +195,7 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
             <Badge id={dare.id} group="Dares" big />
           </div>
         )}
-        {dare && <DareRun streak={profile.member ? streak : 0} profile={profile} />}
+        {dare && <DareRun streak={profile.member ? streak : 0} />}
         {/* Until the profile comes, the card holds the space it will take, so nothing moves when it fills in. */}
         {!dare && (
           <div className="placeholder" aria-hidden>
@@ -262,15 +262,14 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
 }
 
 /** Dares done in a row, and how far that is toward the next weapon, shown in your goo's hand: a pip a day for a week, then a bar. */
-function DareRun({ streak, profile }: { streak: number; profile: Profile }) {
+function DareRun({ streak }: { streak: number }) {
   const next = nextDareRun(streak);
   if (!next) return <p className="dare-run">{streak} days in a row. You have every dare weapon.</p>;
   const from = DARE_RUNS[DARE_RUNS.indexOf(next) - 1]?.days ?? 0;
-  const label = streak ? `Day ${streak} of ${next.days} for the ${next.name}` : `Do ${next.days} days in a row for the ${next.name}`;
+  // The prize stays a surprise: no name, no picture.
+  const label = streak ? `Day ${streak} of ${next.days} for a prize` : `Do ${next.days} days in a row for a prize`;
   return (
-    // A guest's run is the same, without their goo holding the prize.
-    <div className={profile.member ? "dare-run" : "dare-run guest"}>
-      {profile.member && <PixelBot bot={profile.bot} goo={profile.goo} piece={profile.piece} weapon={next.weapon} />}
+    <div className="dare-run">
       <p>{label}</p>
       {next.days <= 7 ? (
         <span className="days" role="img" aria-label={`${streak} of ${next.days} days`}>

@@ -471,33 +471,18 @@
     display: contents;
   }
   /* The run of dares done in a row, under today's. */
+  /* The run lines up with the dare's words above it, at their size. */
   .dare-run {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 0.4rem 0.75rem;
+    gap: 0.4rem;
     margin-top: 0.75rem;
+    padding-left: 2.75rem;
     color: var(--text);
+    font-size: 1.125rem;
+    line-height: 1.1;
 
     &:empty {
-      min-height: 5.25rem;
-    }
-    /* A guest's run lines up with the dare's words above it. */
-    &.guest {
-      grid-template-columns: minmax(0, 1fr);
-      padding-left: 2.75rem;
-
-      p {
-        font-size: 1.125rem;
-        line-height: 1.1;
-      }
-    }
-    /* Your goo, holding what the run is for: whole, at the size it's drawn without cropping to the head. */
-    .pixelbot {
-      grid-row: 1 / span 2;
-      width: 5.25rem;
-      background: var(--raised);
-      border-radius: 0.5rem;
+      min-height: 2.75rem;
     }
 
     .days {

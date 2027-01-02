@@ -29,11 +29,17 @@ execFileSync("node_modules/.bin/esbuild", [
 
 // Stamps the bundle and sends its source map to Sentry, so the game server's stack traces show the real code.
 if (process.env.SENTRY_AUTH_TOKEN) {
-  const cli = (...args: string[]) => execFileSync("node_modules/.bin/sentry-cli", args, { stdio: ["ignore", "ignore", "inherit"] });
+  // Given two minutes: a stuck upload only costs readable stack traces, never the deploy.
+  const cli = (...args: string[]) => execFileSync("node_modules/.bin/sentry-cli", args, { stdio: ["ignore", "ignore", "inherit"], timeout: 120_000 });
   cli("sourcemaps", "inject", out);
-  cli("sourcemaps", "upload", "--org", "dilo-kh", "--project", "arcade-chess-server", out);
+  try {
+    cli("sourcemaps", "upload", "--org", "dilo-kh", "--project", "arcade-chess-server", out);
+  } catch (error) {
+    console.warn(`Source maps not uploaded (${(error as Error).message.split("\n")[0]}): the game server's stack traces will show bundled code`);
+  }
 } else console.warn("No SENTRY_AUTH_TOKEN: the game server's stack traces will show bundled code");
 
+console.log("Waking the sandbox");
 const sandbox = await Sandbox.getOrCreate({
   name: SANDBOX,
   image: "vercel/sandbox/node:24",
@@ -46,24 +52,31 @@ const sandbox = await Sandbox.getOrCreate({
 
 // Its size is left alone: the admin page's setting, or the load, picks it each time it wakes.
 
-// Started detached and checked on every second. Streaming its output or waiting on it holds a connection open, and
-// long-held connections get dropped on the way here, failing the deploy with "other side closed".
+// Started detached, then waited on a minute at a time, trying again if the wait fails: on the way here, connections
+// held open get dropped ("other side closed"). Asking without waiting never reports the command as finished.
 async function run(script: string) {
-  const { cmdId } = await sandbox.runCommand({ cmd: "bash", args: ["-euc", script], cwd: HOME, detached: true });
-  let command = await sandbox.getCommand(cmdId);
-  while (command.exitCode === null) {
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-    command = await sandbox.getCommand(cmdId);
+  const command = await sandbox.runCommand({ cmd: "bash", args: ["-euc", script], cwd: HOME, detached: true, signal: AbortSignal.timeout(30_000) });
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const result = await command.wait({ signal: AbortSignal.timeout(60_000) });
+      if (result.exitCode !== 0) throw new Error(`${script}\n${await result.stderr()}`);
+      return result.stdout();
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith(script)) throw error;
+      if (attempt === 10) throw error;
+      console.warn(`Still waiting (${(error as Error).message})`);
+    }
   }
-  if (command.exitCode !== 0) throw new Error(`${script}\n${await command.stderr()}`);
-  return command.stdout();
 }
 
+console.log("Checking Stockfish");
 await run(`mkdir -p data; [ -x stockfish ] || {
   curl -fsSL "https://github.com/official-stockfish/Stockfish/releases/download/sf_19/${STOCKFISH.name}.tar.gz" -o sf.tar.gz
   echo "${STOCKFISH.sha256}  sf.tar.gz" | sha256sum -c -
   tar -xzf sf.tar.gz && mv "stockfish/${STOCKFISH.name}" sf && rm -rf stockfish sf.tar.gz && mv sf stockfish && chmod 755 stockfish
 }`);
+console.log("Restarting the game server");
 await sandbox.writeFiles([{ path: `${HOME}/server.mjs`, content: readFileSync(bundle) }]);
-await run("pkill -f '[s]erver.mjs' || true; while pgrep -f '[s]erver.mjs' >/dev/null; do sleep 0.1; done");
+// Waits at most 10 seconds for the old one to go: the website may start it again meanwhile, from the new file.
+await run("pkill -f '[s]erver.mjs' || true; for _ in $(seq 100); do pgrep -f '[s]erver.mjs' >/dev/null || break; sleep 0.1; done");
 console.log(`Game server running at ${await startGameServer(sandbox, siteUrl)}`);
