@@ -163,7 +163,7 @@ export function StoryScreen() {
                 playSound("emote");
               }}
             >
-              {open ? i + 1 : "?"}
+              {open && i + 1}
             </button>
           );
         })}

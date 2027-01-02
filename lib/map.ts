@@ -125,7 +125,8 @@ const LANDMARKS: ((p: Pen, [x, y]: Point) => void)[] = [
   },
 ];
 
-function cityStill(): Pen {
+/** The city, with the landmarks of missions past the next one (after `done`) faded into it. */
+function cityStill(done: number): Pen {
   const p = new Pen(W, H, 0, 0);
   const { int, pick, chance } = seeded(64);
   // Ground: streets everywhere, sand, fields
@@ -195,16 +196,24 @@ function cityStill(): Pen {
     const edge = shore(x);
     for (let y = max(0, edge - 3); y < H; y++) p.pixels[y * W + x] = pack(y < edge ? "#c8a070" : y < edge + 2 ? "#e8ecff" : (y + x) % 9 === 0 ? "#1c4a80" : "#123a6a");
   }
-  spots.forEach((spot, i) => LANDMARKS[i]?.(p, spot));
+  // What's still locked fades with the city.
+  spots.forEach((spot, i) => i > done && LANDMARKS[i]?.(p, spot));
+  // The city fades back, so the landmarks of missions done and next, drawn on top at full strength, are what you see.
+  const fade = (channel: number, to: number) => round(channel + (to - channel) * 0.55);
+  for (let i = 0; i < p.pixels.length; i++) {
+    const v = p.pixels[i];
+    p.pixels[i] = ((255 << 24) | (fade((v >> 16) & 255, 0x34) << 16) | (fade((v >> 8) & 255, 0x17) << 8) | fade(v & 255, 0x16)) >>> 0;
+  }
+  spots.forEach((spot, i) => i <= done && LANDMARKS[i]?.(p, spot));
   return p;
 }
 
-let city: Pen | null = null;
+const cities = new Map<number, Pen>();
 /** Port Gambit from above: the city in the middle, sea to the south, farms in the east, Area 64 out in the desert. */
 export function drawMap(ctx: CanvasRenderingContext2D, tick: number, done: number) {
-  city ??= cityStill();
+  if (!cities.has(done)) cities.set(done, cityStill(done));
   const p = new Pen(W, H, 0, 0);
-  p.pixels.set(city.pixels);
+  p.pixels.set(cities.get(done)!.pixels);
   const spots = spotsOf(0);
   const [arcade, , tower, street] = spots;
   // Neon, a blinking mast, a squad car
@@ -223,20 +232,14 @@ export function drawMap(ctx: CanvasRenderingContext2D, tick: number, done: numbe
     const y = shore(x) + 6 + ((i * 7) % 16);
     if (y < H) p.dot("#4a8ac8", x, y, 4, 1);
   }
-  // The last three are up in the mothership, so the trail stops at the docks.
-  dashes(p, spots.slice(0, -3), tick);
-  // The mothership waits up north until the docks hold it down. The rest of the fleet thins out as you win.
+  // The trail only goes as far as you have, and one step on to the next mission. The last three are up in the
+  // mothership, so it stops at the docks.
+  dashes(p, spots.slice(0, Math.min(done + 2, spots.length - 3)), tick);
+  // The mothership waits up north until the docks hold it down.
   if (done < spots.length) {
     const [mx, my] = [196 + sin(tick * 0.03) * 4, 20];
     p.paint(area((m) => m.oval(mx + 6, my + 20, 30, 6)), (x, y) => (dither(x, y) < 0.5 ? "#141530" : null));
     saucer(p, mx, my, 64, tick);
-    const ships = max(1, 6 - floor(done / 2.5));
-    for (let i = 0; i < ships; i++) {
-      const x = ((i * 53 + tick * (0.35 + i * 0.06)) % (W + 40)) - 20;
-      const y = 44 + ((i * 37) % 90) + sin(tick * 0.08 + i) * 4;
-      p.paint(area((m) => m.oval(x + 4, y + 12, 6, 2)), (sx, sy) => (dither(sx, sy) < 0.5 ? "#141530" : null));
-      saucer(p, x, y, 16, tick + i);
-    }
   }
   p.put(ctx);
 }
