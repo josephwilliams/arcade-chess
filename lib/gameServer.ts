@@ -1,15 +1,13 @@
 import type { Sandbox } from "@vercel/sandbox";
+import { readScale, sizeFor, type ScaleState, type Size, type SizeSetting } from "../shared/scale";
 import { SENTRY_DSN } from "./sentry";
 
 /** The hosted game server: one Vercel Sandbox, because every game has to live in the same process. */
 export const SANDBOX = "game-server";
 export const PORT = 3001;
 export const HOME = "/vercel";
-/**
- * Load-tested on Sandbox: 2,000 games at once, a move every 2 seconds each, used 2.8 of 4 vCPUs with 0.5% of
- * effects late, because searches go quicker while the engines are swamped. 8 vCPUs is the room for more.
- */
-export const VCPUS = 4;
+/** The size a brand-new machine starts at, before there's any load to go on. */
+export const VCPUS: Size = 2;
 /** It sleeps this long after the last connection, and its disk is saved. */
 export const AWAKE_MS = 15 * 60_000;
 
@@ -21,6 +19,13 @@ async function isUp(sandbox: Sandbox) {
 
 /** Wakes the machine and starts the server on it, if needed. Returns where to connect. */
 export async function startGameServer(sandbox: Sandbox, siteUrl: string): Promise<string> {
+  // Asleep, it can change size: a running machine keeps its size until its next session.
+  if (sandbox.status !== "running") {
+    const { setting, peak } = readScale(sandbox.tags);
+    const size = sizeFor(setting, peak, sandbox.vcpus ?? VCPUS);
+    // Each session measures its own busiest minute, for the next wake to go by.
+    await sandbox.update({ ...(size !== sandbox.vcpus && { resources: { vcpus: size } }), tags: { ...sandbox.tags, peak: "0" } });
+  }
   if (sandbox.status !== "running" || !(await isUp(sandbox))) {
     // If two visitors get here together the second copy finds the port taken and exits.
     await sandbox.runCommand({
@@ -58,4 +63,42 @@ export async function wakeGameServer(siteUrl: string): Promise<string> {
   // Loaded here because it needs a newer Node than local development does.
   const { Sandbox } = await import("@vercel/sandbox");
   return startGameServer(await Sandbox.get({ name: SANDBOX }), siteUrl);
+}
+
+const gameServer = async () => {
+  const { Sandbox } = await import("@vercel/sandbox");
+  return Sandbox.get({ name: SANDBOX });
+};
+
+/** Keeps the busiest minute the game server has reported this session, for auto to size the next one by. */
+export async function recordLoad(cores: number) {
+  const sandbox = await gameServer();
+  const { peak } = readScale(sandbox.tags);
+  if (cores > (peak ?? 0)) await sandbox.update({ tags: { ...sandbox.tags, peak: cores.toFixed(2) } });
+}
+
+
+export async function scaleState(): Promise<ScaleState> {
+  const sandbox = await gameServer();
+  const { setting, peak } = readScale(sandbox.tags);
+  const vcpus = sandbox.vcpus ?? VCPUS;
+  return { setting, vcpus, next: sizeFor(setting, peak, vcpus), peak, awake: sandbox.status === "running" };
+}
+
+/**
+ * Saves the admin's size. It takes effect at the next wake, or now with `restart`: the server is stopped the way a
+ * deploy stops it, so games still going are called off and kept, then woken at the new size.
+ */
+export async function setScale(setting: SizeSetting, restart: boolean, siteUrl: string): Promise<ScaleState> {
+  let sandbox = await gameServer();
+  await sandbox.update({ tags: { ...sandbox.tags, scale: String(setting) } });
+  if (restart) {
+    if (sandbox.status === "running") {
+      await sandbox.runCommand({ cmd: "bash", args: ["-c", "pkill -f '[s]erver.mjs' || true; while pgrep -f '[s]erver.mjs' >/dev/null; do sleep 0.1; done"] });
+      await sandbox.stop();
+    }
+    sandbox = await gameServer();
+    await startGameServer(sandbox, siteUrl);
+  }
+  return scaleState();
 }

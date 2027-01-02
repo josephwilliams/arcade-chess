@@ -31,7 +31,7 @@ export async function readPass(pass: string): Promise<Pass | null> {
   if (!key) return null;
   try {
     const { payload } = await jwtVerify(pass, key, { algorithms: ["HS256"] });
-    if (typeof payload.sub !== "string" || payload.forget || payload.admin) return null;
+    if (typeof payload.sub !== "string" || payload.forget || payload.admin || payload.load !== undefined) return null;
     return { id: payload.sub, name: typeof payload.name === "string" ? payload.name : null };
   } catch {
     return null;
@@ -76,5 +76,25 @@ export async function readAdminPass(pass: string): Promise<boolean> {
     return payload.admin === true;
   } catch {
     return false;
+  }
+}
+
+/** The game server's busiest minute since its last report, in cores busy, for the website to size it by. Good for a minute. */
+export async function makeLoadReport(cores: number): Promise<string> {
+  const key = secret();
+  if (!key) throw new Error("PLAYER_PASS_SECRET is not set");
+  return new SignJWT({ load: cores }).setProtectedHeader({ alg: "HS256" }).setSubject("game-server").setIssuedAt().setExpirationTime("1m").sign(key);
+}
+
+/** The cores a genuine load report says were busy, or null. */
+export async function readLoadReport(report: string): Promise<number | null> {
+  const key = secret();
+  if (!key) return null;
+  try {
+    const { payload } = await jwtVerify(report, key, { algorithms: ["HS256"] });
+    const { load, sub, admin, forget } = payload;
+    return sub === "game-server" && !admin && !forget && typeof load === "number" && load >= 0 && load < 1000 ? load : null;
+  } catch {
+    return null;
   }
 }

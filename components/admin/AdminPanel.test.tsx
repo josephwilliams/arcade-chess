@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AdminData } from "@/lib/adminData";
 import type { ServerStats } from "@/shared/admin";
-import { AdminPanel } from "./AdminPanel";
+import { AdminPanel, ScaleControl } from "./AdminPanel";
 import { Breakdown, DayBars, SERIES } from "./Charts";
 
 const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 11, 3 + i)).toISOString().slice(0, 10));
@@ -31,10 +31,11 @@ const data: AdminData = {
   server: { ok: true, data: stats },
   users: { ok: true, data: { total: 2, recent: [{ id: "user_1", username: "arcade_tester", email: null, signedUpWith: "password", createdAt: Date.UTC(2026, 11, 30), lastSignInAt: null }] } },
   errors: { ok: false, error: "SENTRY_READ_TOKEN isn't set" },
+  scale: { ok: true, data: { setting: "auto", vcpus: 4, next: 1, peak: 0.2, awake: true } },
 };
 
 test("the admin panel renders its overview from real-shaped data", () => {
-  const html = renderToStaticMarkup(<AdminPanel data={data} vcpus={4} links={{ sentry: "https://sentry.io" }} />);
+  const html = renderToStaticMarkup(<AdminPanel data={data} links={{ sentry: "https://sentry.io" }} />);
   for (const text of ["Admin", "Accounts", "Games played", "Games per day", "Sign-ups per day", "Sentry"]) assert.match(html, new RegExp(text));
   // Six tabs, the first one selected.
   assert.equal(html.match(/role="tab"/g)?.length, 6);
@@ -42,7 +43,7 @@ test("the admin panel renders its overview from real-shaped data", () => {
 });
 
 test("a missing source says why instead of breaking the page", () => {
-  const html = renderToStaticMarkup(<AdminPanel data={{ ...data, server: { ok: false, error: "The game server didn't answer in time" } }} vcpus={4} links={{}} />);
+  const html = renderToStaticMarkup(<AdminPanel data={{ ...data, server: { ok: false, error: "The game server didn't answer in time" } }} links={{}} />);
   assert.match(html, /Unavailable: The game server didn(&#x27;|')t answer in time/);
   assert.match(html, /Sign-ups per day/);
 });
@@ -63,4 +64,13 @@ test("names from players are text, never markup", () => {
   const html = renderToStaticMarkup(<Breakdown title="T" rows={[{ label: "<script>alert(1)</script>", value: 1 }]} />);
   assert.doesNotMatch(html, /<script>/);
   assert.match(renderToStaticMarkup(<Breakdown title="T" rows={[]} />), /Nothing yet/);
+});
+
+test("the size control says what it's running at, what the next wake picks, and asks before calling off games", () => {
+  const html = renderToStaticMarkup(<ScaleControl initial={{ setting: "auto", vcpus: 4, next: 1, peak: 0.2, awake: true }} live={3} />);
+  assert.match(html, /Running at 4 vCPUs/);
+  assert.match(html, /Next wake: 1 vCPU\./);
+  assert.match(html, /aria-checked="true"[^>]*>Auto/);
+  assert.match(html, /Save and restart now/);
+  assert.doesNotMatch(html, /calling off/, "only after asking");
 });

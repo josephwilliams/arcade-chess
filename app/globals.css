@@ -1197,6 +1197,26 @@
       display: grid;
       gap: var(--gap);
     }
+    /* The game server's size: a row of choices, then what saving does. */
+    .scale {
+      display: grid;
+      gap: var(--gap);
+      justify-items: start;
+
+      [role="radiogroup"] {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .button[aria-checked="true"] {
+        background: var(--blue);
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+    }
     footer {
       display: flex;
       flex-wrap: wrap;

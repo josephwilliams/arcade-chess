@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SIZES, type ScaleState, type SizeSetting } from "@/shared/scale";
 import type { AdminData, Part } from "@/lib/adminData";
 import { rankOf, TIERS } from "@/shared/ranks";
 import { Breakdown, DayBars, SERIES, Stat } from "./Charts";
@@ -29,7 +30,60 @@ function signUps(data: AdminData) {
   return days.map((day) => ({ day, values: [counts.get(day)!] }));
 }
 
-export function AdminPanel({ data, vcpus, links }: { data: AdminData; vcpus: number; links: Record<string, string> }) {
+const vcpus = (n: number) => `${n} vCPU${n === 1 ? "" : "s"}`;
+
+/** The game server's size: auto, following the load, or fixed. Saved for its next wake, or applied now with a restart. */
+export function ScaleControl({ initial, live }: { initial: ScaleState; live: number }) {
+  const [state, setState] = useState(initial);
+  const [setting, setSetting] = useState<SizeSetting>(initial.setting);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async (restart: boolean) => {
+    setBusy(true);
+    setError(null);
+    setConfirming(false);
+    const response = await fetch("/api/admin/scale", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ setting, restart }) }).catch(() => null);
+    const body = await response?.json().catch(() => null);
+    if (response?.ok) setState(body as ScaleState);
+    else setError(body?.error ?? "Could not reach the website.");
+    setBusy(false);
+  };
+  return (
+    <div className="scale">
+      <p>
+        {state.awake ? `Running at ${vcpus(state.vcpus)}` : `Asleep; last ran at ${vcpus(state.vcpus)}`}. Busiest minute this session:{" "}
+        {state.peak === null ? "not measured yet" : `${state.peak} cores`}. Next wake: {vcpus(state.next)}.
+      </p>
+      <div role="radiogroup" aria-label="Size">
+        {(["auto", ...SIZES] as const).map((option) => (
+          <button key={option} role="radio" aria-checked={setting === option} className="button" onClick={() => setSetting(option)}>
+            {option === "auto" ? "Auto" : vcpus(option)}
+          </button>
+        ))}
+      </div>
+      <p className="note">Auto picks the smallest size that ran the last session&apos;s busiest minute at 60% or less. Each vCPU brings 2 GB of memory, billed while awake.</p>
+      <div className="controls">
+        <button className="button primary" disabled={busy || setting === state.setting} onClick={() => void save(false)}>
+          Save for next wake
+        </button>
+        {confirming ? (
+          <button className="button danger" disabled={busy} onClick={() => void save(true)}>
+            Restart now{live > 0 ? `, calling off ${live} live ${live === 1 ? "game" : "games"}` : ""}
+          </button>
+        ) : (
+          <button className="button" disabled={busy} onClick={() => setConfirming(true)}>
+            Save and restart now
+          </button>
+        )}
+      </div>
+      {busy && <p role="status">Working… a restart takes up to a minute.</p>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
+export function AdminPanel({ data, links }: { data: AdminData; links: Record<string, string> }) {
   const [tab, setTab] = useState<Tab>("Overview");
   const { server, users, errors } = data;
   const gameDays = server.ok ? server.data.games.byDay.map(({ day, people, bots }) => ({ day, values: [people, bots] })) : [];
@@ -170,6 +224,8 @@ export function AdminPanel({ data, vcpus, links }: { data: AdminData; vcpus: num
                   <Stat label="Queued searches" value={engines.queued} />
                   <Stat label="Searches since start" value={engines.searches} note={`${engines.searches ? Math.round((100 * engines.quick) / engines.searches) : 0}% cut short`} />
                 </div>
+                <h3>Size</h3>
+                <Show part={data.scale}>{(scale) => <ScaleControl initial={scale} live={live.playing} />}</Show>
                 <h3>Machine</h3>
                 <div className="stats">
                   <Stat label="CPU (last minute)" value={`${host.cpuPercent}%`} note={`of one core; ${host.cpus} cores`} />
@@ -196,7 +252,7 @@ export function AdminPanel({ data, vcpus, links }: { data: AdminData; vcpus: num
                     <a href={links.vercelUsage} target="_blank" rel="noreferrer">Vercel&apos;s usage page</a>.
                   </p>
                   <div className="stats">
-                    <Stat label="Awake, 30 days" value={`${Math.round(awake / 6) / 10} h`} note={`${Math.round((awake / 60) * vcpus)} vCPU-hours held`} />
+                    <Stat label="Awake, 30 days" value={`${Math.round(awake / 6) / 10} h`} note="billed for memory held while awake" />
                     <Stat label="CPU used, 30 days" value={`${Math.round(cpu / 6) / 10} h`} note="active CPU" />
                   </div>
                   <DayBars title="Minutes awake per day" days={usage.map(({ day, awakeMin }) => ({ day, values: [awakeMin] }))} series={[{ name: "Awake", color: SERIES[0] }]} unit=" min" />

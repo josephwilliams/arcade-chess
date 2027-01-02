@@ -1,6 +1,8 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import type { ServerStats } from "@/shared/admin";
 import { askGameServer } from "./askGameServer";
+import type { ScaleState } from "@/shared/scale";
+import { scaleState } from "./gameServer";
 import { makeAdminPass } from "./pass";
 
 export interface AdminUser {
@@ -31,6 +33,8 @@ export interface AdminData {
   server: Part<ServerStats>;
   users: Part<{ total: number; recent: AdminUser[] }>;
   errors: Part<{ issues: AdminIssue[]; byDay: { day: string; events: number }[] }>;
+  /** The game server's size and what it's set to. Only the hosted one has one. */
+  scale: Part<ScaleState>;
 }
 
 const part = async <T>(work: () => Promise<T>): Promise<Part<T>> => {
@@ -106,10 +110,14 @@ async function errors() {
 }
 
 export async function loadAdminData(): Promise<AdminData> {
-  const [server, clerk, sentry] = await Promise.all([
+  const [server, clerk, sentry, scale] = await Promise.all([
     part(async () => (await askGameServer({ t: "admin", pass: await makeAdminPass() }, "stats")).stats),
     part(users),
     part(errors),
+    part(async () => {
+      if (!process.env.VERCEL) throw new Error("only the hosted game server has a size");
+      return scaleState();
+    }),
   ]);
-  return { at: Date.now(), server, users: clerk, errors: sentry };
+  return { at: Date.now(), server, users: clerk, errors: sentry, scale };
 }

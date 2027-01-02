@@ -44,12 +44,7 @@ const sandbox = await Sandbox.getOrCreate({
   keepLastSnapshots: { count: 3 },
 });
 
-// An existing machine keeps its size until its next session.
-if (sandbox.vcpus !== VCPUS) {
-  console.log(`Resizing the game server from ${sandbox.vcpus} to ${VCPUS} vCPUs`);
-  await sandbox.update({ resources: { vcpus: VCPUS } });
-  if (sandbox.status === "running") await sandbox.stop();
-}
+// Its size is left alone: the admin page's setting, or the load, picks it each time it wakes.
 
 async function run(script: string) {
   const result = await sandbox.runCommand({ cmd: "bash", args: ["-euc", script], cwd: HOME });

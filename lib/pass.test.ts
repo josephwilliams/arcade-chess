@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SignJWT } from "jose";
-import { isMember, makePass, memberToken, readPass } from "./pass";
+import { isMember, makeLoadReport, makePass, memberToken, readLoadReport, readPass } from "./pass";
 
 process.env.PLAYER_PASS_SECRET = "a-secret-only-for-this-test";
 
@@ -36,4 +36,12 @@ test("members' tokens are told apart from guests'", () => {
   assert.ok(isMember(memberToken("user_1")));
   assert.equal(isMember("a-browser-token"), false);
   assert.notEqual(memberToken("user_1"), memberToken("user_2"));
+});
+
+test("the game server's load reports are signed, read back, and never pass as a player", async () => {
+  const report = await makeLoadReport(0.42);
+  assert.equal(await readLoadReport(report), 0.42);
+  assert.equal(await readPass(report), null);
+  assert.equal(await readLoadReport(await makePass({ id: "user_1", name: "a" })), null);
+  assert.equal(await readLoadReport(report.slice(0, -2) + "xx"), null);
 });
