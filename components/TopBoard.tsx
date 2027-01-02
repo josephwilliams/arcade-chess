@@ -50,6 +50,7 @@ export function TopBoard({ game }: { game: TopGame | null | undefined }) {
           )}
           {game && over && <p>{game.winner ? `${game.players[game.winner].name} won` : "Draw"}</p>}
           {game === null && <p>Nobody’s playing right now. Find an opponent and you could be up here.</p>}
+          {game === undefined && <p className="placeholder">&nbsp;<br />&nbsp;</p>}
         </div>
         {seat("white")}
       </div>

@@ -42,7 +42,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <AccountBridge />
           <Analytics />
           <header>
-            <Link href="/">Arcade Chess</Link>
+            <Link href="/" className="home-link">
+              <img src="/icon.svg" alt="" width={32} height={32} />
+              Arcade Chess
+            </Link>
             <nav>
               <Link href="/story">Story</Link>
               <Link href="/leaderboard">Leaderboard</Link>

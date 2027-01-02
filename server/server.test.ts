@@ -789,6 +789,8 @@ test("people's games move their clock's rating, invites included; bot games with
   const { rating, games, wins } = profile.ranked["3+0"]!;
   assert.deepEqual([rating, games, wins], [START_RATING + FIRST_SWING, 1, 1]);
   assert.ok(profile.found["fool-s-mate"]);
+  black.send({ t: "colour", bot: 7 });
+  assert.equal((await black.next("profile")).profile.bot, 7, "a member picks their goo's colour");
 
   for (const takeback of [false, true]) {
     const { human, you } = await botGame();
@@ -1034,6 +1036,7 @@ test("guests play the bots unrated, can't play people, keep nothing, and can't d
   guest.send({ t: "profile" });
   const first = (await guest.next("profile")).profile;
   guest.send({ t: "reroll", what: "bot" });
+  guest.send({ t: "colour", bot: first.bot + 1 });
   guest.send({ t: "profile" });
   const { profile } = await guest.next("profile");
   assert.equal(profile.member, false);

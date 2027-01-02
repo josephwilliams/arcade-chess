@@ -1,12 +1,14 @@
 "use client";
 
 import { useClerk, useUser } from "@clerk/nextjs";
+import { Chessground } from "@lichess-org/chessground";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { skinCount } from "@/lib/goos";
 import { onSettingChange, pinnedSong, pinSong, playFromHere, stopMusic } from "@/lib/sound";
 import { TRACKS } from "@/lib/tracks";
-import { send, subscribe } from "@/lib/socket";
+import { lastProfile, send, subscribe } from "@/lib/socket";
 import type { Profile, TimeControlId } from "@/shared/protocol";
 import { LOOK_CHOICES, MEMBERS_ONLY, TINTS, type Choice, type LookKind } from "@/shared/looks";
 import { isUnlocked, WARDROBE, type Item, type Slot } from "@/shared/wardrobe";
@@ -22,10 +24,11 @@ interface Props {
 }
 
 export function ProfileScreen({ feats, openings }: Props) {
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(lastProfile);
   const account = useAccount();
   const { signOut } = useClerk();
   const [renaming, setRenaming] = useState(false);
+  const [colouring, setColouring] = useState(false);
   const member = profile?.member ?? false;
   /** Signed in, but without an allowed username yet: nothing else until they pick one. */
   const nameless = member && account?.pass && !account.name;
@@ -66,11 +69,23 @@ export function ProfileScreen({ feats, openings }: Props) {
           )}
           {member && !nameless && (
             <div className="controls">
-              <button className="button primary" onClick={() => send({ t: "reroll", what: "bot" })}>New colour</button>
-              {account?.canRename && <button className="button" onClick={() => setRenaming(!renaming)}>Change username</button>}
+              <button className="button primary" aria-expanded={colouring} onClick={() => setColouring(!colouring)}>New colour</button>
               <Link className="button" href={`/player/${encodeURIComponent(profile!.name)}`}>Your public page</Link>
-              <button className="button" onClick={() => void signOut()}>Sign out</button>
+              <Settings>
+                {account?.canRename && <button className="button" onClick={() => setRenaming(!renaming)}>Change username</button>}
+                <button className="button" onClick={() => void signOut()}>Sign out</button>
+              </Settings>
             </div>
+          )}
+          {member && !nameless && colouring && <ColourPicker profile={profile!} />}
+          {/* Room for the line and the buttons, held until the profile says who this is. */}
+          {!profile && (
+            <>
+              <p className="placeholder">&nbsp;</p>
+              <div className="controls placeholder">
+                <button className="button" tabIndex={-1}>&nbsp;</button>
+              </div>
+            </>
           )}
           {member && (nameless || renaming) && <UsernameForm current={nameless ? null : profile!.name} onDone={() => setRenaming(false)} />}
         </div>
@@ -98,6 +113,9 @@ export function ProfileScreen({ feats, openings }: Props) {
       )}
       {profile && member && !nameless && (["goo", "piece", "hat", "weapon", "dance"] as const).map((slot) => <Wardrobe key={slot} slot={slot} profile={profile} />)}
       {profile && !nameless && <LooksPicker profile={profile} />}
+      {/* The rest waits for the profile too, so what comes in above it never pushes it down. */}
+      {profile && (
+        <>
       <MusicPicker />
       <section>
         <h2>Language</h2>
@@ -144,8 +162,46 @@ export function ProfileScreen({ feats, openings }: Props) {
         <Link href="/credits">Credits and source code</Link>
         <Link href="/privacy">Privacy</Link>
         <Link href="/terms">Terms</Link>
+        <a className="to-top" href="#">Back to top</a>
       </footer>
+        </>
+      )}
     </main>
+  );
+}
+
+/** Your goo in each of its colourways, to pick one. */
+function ColourPicker({ profile }: { profile: Profile }) {
+  const count = skinCount(profile.goo);
+  const base = profile.bot - (profile.bot % count);
+  return (
+    <div className="colours" role="group" aria-label="Goo colour">
+      {Array.from({ length: count }, (_, i) => (
+        <button key={i} aria-pressed={profile.bot % count === i} aria-label={`Colour ${i + 1} of ${count}`} onClick={() => send({ t: "colour", bot: base + i })}>
+          <PixelBot bot={base + i} goo={profile.goo} piece={profile.piece} still />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Account things you don't want one stray click from: behind a button, closed again by clicking anywhere else. */
+function Settings({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+  return (
+    <div ref={box} className="settings">
+      <button className="button" aria-expanded={open} onClick={() => setOpen(!open)}>Settings</button>
+      {open && <div onClick={() => setOpen(false)}>{children}</div>}
+    </div>
   );
 }
 
@@ -164,16 +220,20 @@ function Wardrobe({ slot, profile }: { slot: Slot; profile: Profile }) {
       <small>{locked ?? (wearing === id ? "On" : slot === "goo" ? "Be this" : slot === "piece" ? "Hold this" : "Put it on")}</small>
     </button>
   );
+  const unlocked = WARDROBE[slot].filter((item) => isUnlocked(item, profile.found)).length;
   return (
-    <section>
-      <h2>{{ goo: "Goos", piece: "Inside your goo", hat: "Hats", weapon: "Weapons", dance: "Dances" }[slot]}</h2>
+    <details className="drawer">
+      <summary>
+        <h2>{{ goo: "Goos", piece: "Inside your goo", hat: "Hats", weapon: "Weapons", dance: "Dances" }[slot]}</h2>
+        <small>{unlocked} of {WARDROBE[slot].length} unlocked</small>
+      </summary>
       {slot === "weapon" && <p>For the rarest things anyone does on a board.</p>}
       {slot === "goo" && <p>Ratings count in games from Find an opponent. Once you’ve reached one, its goo is yours for good.</p>}
       <div className="wardrobe">
         {(slot === "hat" || slot === "weapon" || slot === "dance") && option(null, { hat: "No hat", weapon: "Empty-handed", dance: "Plain wiggle" }[slot], null)}
         {WARDROBE[slot].map((item) => option(item.id, item.name, isUnlocked(item, profile.found) ? null : need(item)))}
       </div>
-    </section>
+    </details>
   );
 }
 
@@ -196,11 +256,22 @@ function LookSample({ kind, choice }: { kind: LookKind; choice: Choice }) {
   );
 }
 
+/** A board in the middle of a game, drawn the way yours will be: it changes as you pick. */
+function LookPreview() {
+  const element = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const ground = Chessground(element.current!, { viewOnly: true, coordinates: false, fen: "r1bq1rk1/ppp2ppp/2n2n2/3pp3/1bPP4/2N1PN2/PP1B1PPP/R2QKB1R", lastMove: ["c1", "d2"] });
+    return () => ground.destroy();
+  }, []);
+  return <div ref={element} className="cg-wrap look-preview" />;
+}
+
 /** How the board and pieces look, everywhere. Crisp pieces are for everyone; colours are for members. */
 function LooksPicker({ profile }: { profile: Profile }) {
   return (
-    <section>
+    <section className="looks-picker">
       <h2>Board and pieces</h2>
+      <LookPreview />
       {!profile.member && <p>Anyone can switch to crisp pieces. Sign in to pick board and piece colours.</p>}
       {(Object.keys(LOOK_CHOICES) as LookKind[]).map((kind) => {
         const locked = MEMBERS_ONLY[kind] && !profile.member;

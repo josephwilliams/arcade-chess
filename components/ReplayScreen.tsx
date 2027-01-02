@@ -9,7 +9,6 @@ import { Board, type BoardHandle } from "./Board";
 import { Effects, type EffectsHandle } from "./Effects";
 import { Octopus } from "./Octopus";
 import { PixelBot } from "./PixelBot";
-import { ProfaneButton } from "./ProfaneButton";
 import { useHash } from "./useHash";
 import { useKillcam } from "./useKillcam";
 
@@ -68,7 +67,6 @@ function Player({ replay }: { replay: Replay }) {
         <button className="button" disabled={rolling} onClick={() => watch(0)}>Whole game</button>
         <Link className="button" href={`/analysis#${encodeReplay(replay)}`}>Analyze</Link>
         <AudioButtons />
-        <ProfaneButton />
       </div>
     </main>
   );

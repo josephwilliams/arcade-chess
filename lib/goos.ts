@@ -52,8 +52,8 @@ const shine = (g: Pen, body: Mask, { wide, top }: ReturnType<typeof settle>, col
 const headOf = ({ top, eyes }: ReturnType<typeof settle>): Head => ({ x: 36.5, y: top, w: 12, ears: 18, eyes: [25, 42, eyes + 6] });
 
 const blinking = (t: number) => (t + 1.2) % 3.4 < 0.13;
-/** The dead stare every goo shares, and a mouth that only opens when it's worked up. */
-function face(g: Pen, { t, k, shut }: Act, y: number, { xs = [24, 41], ink = INK, glint = "#ffffff" as string | null, mouth = true } = {}) {
+/** The dead stare every goo shares, and a mouth that only opens when it's worked up, unless it's a `smile`. */
+function face(g: Pen, { t, k, shut }: Act, y: number, { xs = [24, 41], ink = INK, glint = "#ffffff" as string | null, mouth = true, smile = false } = {}) {
   const closed = shut || blinking(t);
   for (const x of xs) {
     if (closed) g.dot(ink, x - 1, y + 4, 5);
@@ -65,7 +65,12 @@ function face(g: Pen, { t, k, shut }: Act, y: number, { xs = [24, 41], ink = INK
   if (!mouth) return;
   const middle = (xs[0] + xs[1]) / 2;
   if (k > 0.05) g.shape(["#2a0a2c", "#2a0a2c", "#2a0a2c"], (m) => m.oval(middle + 1, y + 11, 4, 2 + k * 4), { lit: 0, line: false });
-  else g.dot(ink, middle - 4, y + 10, 11);
+  else if (smile) {
+    // A little open grin: wide at the top, narrowing down.
+    g.dot("#2a0a2c", middle - 4, y + 9, 11);
+    g.dot("#2a0a2c", middle - 3, y + 10, 9);
+    g.dot("#2a0a2c", middle - 1, y + 11, 5);
+  } else g.dot(ink, middle - 4, y + 10, 11);
 }
 
 type Piece = "pawn" | "knight" | "bishop" | "rook" | "queen" | "king";
@@ -75,11 +80,12 @@ const PIECES: Record<Piece, (x: number, y: number, lean: number) => Point[]> = {
   queen: (x, y, lean) => [[x - 6, y + 13], [x + 7, y + 13], [x + 5, y + 9], [x + 3 + lean * 0.4, y - 3], [x + 7 + lean * 0.6, y - 11], [x + 4 + lean * 0.6, y - 7], [x + 3 + lean * 0.7, y - 13], [x + 1 + lean * 0.65, y - 8], [x + lean * 0.7, y - 14], [x - 1 + lean * 0.65, y - 8], [x - 3 + lean * 0.7, y - 13], [x - 4 + lean * 0.6, y - 7], [x - 6 + lean * 0.6, y - 11], [x - 2 + lean * 0.4, y - 3], [x - 4, y + 9]],
   bishop: (x, y, lean) => [[x - 6, y + 10], [x + 7, y + 10], [x + 5, y + 6], [x + 3 + lean * 0.4, y + 2], [x + 5 + lean * 0.5, y - 3], [x + 4 + lean * 0.55, y - 5], [x + 1 + lean * 0.55, y - 4], [x + 3 + lean * 0.65, y - 7], [x + 1 + lean * 0.7, y - 10], [x + 2 + lean * 0.75, y - 11], [x + 1 + lean * 0.8, y - 13], [x + lean * 0.8, y - 13], [x - 1 + lean * 0.75, y - 11], [x + lean * 0.7, y - 10], [x - 4 + lean * 0.5, y - 3], [x - 2 + lean * 0.4, y + 2], [x - 4, y + 6]],
   knight: (x, y, lean) => [[x - 6, y + 10], [x + 7, y + 10], [x + 5, y + 6], [x + 5 + lean * 0.4, y - 2], [x + 4 + lean * 0.6, y - 7], [x + 1 + lean * 0.7, y - 10], [x - 1 + lean * 0.75, y - 13], [x - 2 + lean * 0.7, y - 9], [x - 6 + lean * 0.6, y - 5], [x - 7 + lean * 0.5, y - 2], [x - 4 + lean * 0.5, y - 1], [x - 1 + lean * 0.4, y - 3], [x - 3, y + 3], [x - 4, y + 6]],
-  pawn: (x, y, lean) => [[x - 5, y + 8], [x + 6, y + 8], [x + 3, y + 3], [x + 2, y - 1], [x + 4 + lean * 0.3, y - 4], [x + 2 + lean * 0.4, y - 7], [x - 1 + lean * 0.4, y - 7], [x - 3 + lean * 0.3, y - 4], [x - 1, y - 1], [x - 2, y + 3]],
+  // Chunky, with a collar under its head: thin pawns read as something else.
+  pawn: (x, y, lean) => [[x - 6, y + 8], [x + 7, y + 8], [x + 5, y + 5], [x + 3, y + 4], [x + 3, y + 1], [x + 5, y], [x + 5, y - 1], [x + 3 + lean * 0.3, y - 2], [x + 4 + lean * 0.4, y - 4], [x + 4 + lean * 0.4, y - 6], [x + 2 + lean * 0.4, y - 8], [x - 1 + lean * 0.4, y - 8], [x - 3 + lean * 0.4, y - 6], [x - 3 + lean * 0.4, y - 4], [x - 2 + lean * 0.3, y - 2], [x - 4, y - 1], [x - 4, y], [x - 2, y + 1], [x - 2, y + 4], [x - 4, y + 5]],
 };
-/** Something it swallowed, showing through. */
-function swallowed(g: Pen, body: Mask, piece: keyof typeof PIECES, color: string, through: string, x: number, y: number, lean: number) {
-  const outline = PIECES[piece](x, y, lean);
+/** Something it swallowed, showing through, `size` times as big as usual. */
+function swallowed(g: Pen, body: Mask, piece: keyof typeof PIECES, color: string, through: string, x: number, y: number, lean: number, size = 1) {
+  const outline = PIECES[piece](x, y, lean).map(([px, py]): Point => [x + (px - x) * size, y + (py - y) * size]);
   const [light, base, shade] = tone(color).map((c) => mix(c, through, 0.28));
   g.inside(body, shade, (m) => m.poly(outline));
   g.inside(body, base, (m) => m.poly(outline.map(([px, py]): Point => [px > x ? px - 2 : px, py])));
@@ -132,10 +138,11 @@ const goo: Goo = {
     const { t } = act;
     const pose = settle(act);
     const body = g.shape(tone(main), lump(pose, t), { depth: 5, lit: 2 });
-    swallowed(g, body, act.piece, piece, main, 49 + sin(t * 0.9) * 2, 47 + cos(t * 1.3) * 2, sin(t * 0.7) * 3);
+    // Its piece sits upright in the middle of its belly, big enough to read as a chess piece.
+    swallowed(g, body, act.piece, piece, main, 37 + sin(t * 0.9), 54 + cos(t * 1.3), 0, 1.15);
     bubbles(g, body, tone(main)[0], t);
     shine(g, body, pose, light);
-    face(g, act, pose.eyes);
+    face(g, act, pose.eyes, { smile: true });
     return headOf(pose);
   },
 };
@@ -1341,6 +1348,11 @@ export const WEAPON_DRAWINGS: Record<string, (g: Pen, t: number) => void> = {
 export function gooColor({ bot, goo: id }: Pick<Look, "bot" | "goo">): string {
   const kind = id ? GOOS[id] : undefined;
   return kind ? kind.skins[bot % kind.skins.length][0] : OCTOPUS_SKIN;
+}
+
+/** How many colourways a goo comes in. A player's `bot` number picks one of them. */
+export function skinCount(id: string | null | undefined): number {
+  return (GOOS[id ?? ""] ?? goo).skins.length;
 }
 
 /** Draws one frame: all of it at `FRAME` pixels square, or a close-up of the head for anything smaller. */

@@ -107,14 +107,16 @@ export function RankProgress({ before, after }: { before: number; after: number 
 }
 
 /** Every rank and the rating it starts at. */
-export function RankLadder() {
+/** Every rank, top down. Given a `rating`, the rank it's in is marked as yours. */
+export function RankLadder({ rating }: { rating?: number }) {
+  const here = rating === undefined ? undefined : rankOf(rating).level;
   return (
     <ol className="rank-ladder">
       {[...RANKS].reverse().map((rank) => (
-        <li key={rank.level}>
+        <li key={rank.level} className={rank.level === here ? "here" : undefined} aria-current={rank.level === here || undefined}>
           <RankEmblem rank={rank} size={32} />
           <strong>{rank.name}</strong>
-          <small>{rank.level === 0 ? `Below ${rank.to}` : `${rank.from}+`}</small>
+          <small>{rank.level === here ? `You: ${rating}` : rank.level === 0 ? `Below ${rank.to}` : `${rank.from}+`}</small>
         </li>
       ))}
     </ol>

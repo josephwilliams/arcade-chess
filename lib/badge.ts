@@ -5,6 +5,7 @@ const ICONS: Record<string, string> = {
   Streaks: "...#.... ..##.... .###..#. .####.## ######## ###..### .##..##. ..####..",
   Dares: "...##... ...##... ...##... ...##... ...##... ........ ...##... ...##...",
   Story: "...##... ..####.. .######. ######## #.#..#.# ........ ...##... ..#..#..",
+  Call: ".##..... ####.... ###..... .##..... ..##.... ...##.## ....#### .....##.",
   Openings: "######.. #....### #.##.#.# #....#.# #.##.#.# #....#.# ######.# .#######",
   Openers: "##...... ####.... ######.. ######## ######.. ####.... ##...... ........",
   Pawns: "...##... ..####.. ..####.. ...##... ..####.. ...##... ..####.. .######.",
@@ -82,10 +83,10 @@ export function badgeImage(id: string, group: string, big: boolean): string {
   return url;
 }
 
-/** One of the 8x8 icons on its own, with a dark outline. */
-export function iconImage(name: string, color: string): string {
+/** One of the 8x8 icons on its own, with a dark outline unless `outlined` is false, as on a bright button where it would only blur a dark icon. */
+export function iconImage(name: string, color: string, outlined = true): string {
   const cells = ICONS[name].split(" ").flatMap((row, y) => [...row].flatMap((cell, x) => (cell === "#" ? [[x + 1, y + 1]] : [])));
-  const outline = cells.map(([x, y]) => `<rect x="${x - 1}" y="${y - 1}" width="3" height="3" fill="#0a0a1c"/>`).join("");
+  const outline = outlined ? cells.map(([x, y]) => `<rect x="${x - 1}" y="${y - 1}" width="3" height="3" fill="#0a0a1c"/>`).join("") : "";
   const fill = cells.map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${color}"/>`).join("");
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" shape-rendering="crispEdges">${outline}${fill}</svg>`)}`;
 }

@@ -185,7 +185,7 @@ export function StoryScreen() {
             setStage("brief");
           }}
         >
-          <i style={{ backgroundImage: `url("${iconImage("Story", "#1a1400")}")` }} />
+          <i style={{ backgroundImage: `url("${iconImage("Call", "#1a1400", false)}")` }} />
           {isDone(mission) ? "Replay" : "Answer the call"}
         </button>
         {!next && <p>You’ve finished the whole story. Nice work.</p>}

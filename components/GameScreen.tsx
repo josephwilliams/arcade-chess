@@ -33,7 +33,6 @@ import { MissionEnd } from "./MissionEnd";
 import { Octopus } from "./Octopus";
 import { PieceBadges } from "./PieceBadges";
 import { PlayerCard, type Bubble, type Splat } from "./PlayerCard";
-import { ProfaneButton } from "./ProfaneButton";
 import { ShareReplay } from "./ShareReplay";
 import { critterOn, moveNod, showMove, showQuiet } from "./showMove";
 import { useKillcam } from "./useKillcam";
@@ -530,7 +529,6 @@ export function GameScreen({ id }: { id: string }) {
           />
         )}
         <AudioButtons />
-        <ProfaneButton />
       </div>
       {verdict && played && !watching && !mission && !rolling && (prize ?? (
         <GameOver result={result} balance={result.balance ?? balance} you={you} player={game!.players[you]!} rating={ratings?.[you] ?? null} onClose={closeVerdict}>

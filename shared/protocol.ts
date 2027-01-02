@@ -271,6 +271,8 @@ export type ClientMessage =
   | { t: "throw"; item: ThrowId; at: Color }
   | { t: "profile" }
   | { t: "reroll"; what: "name" | "bot" }
+  /** Picks a goo's colour: the number its colourway comes from. */
+  | { t: "colour"; bot: number }
   | { t: "wear"; slot: Slot; id: string | null }
   | { t: "look"; kind: LookKind; id: string };
 

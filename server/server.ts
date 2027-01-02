@@ -84,6 +84,7 @@ export function parseMessage(raw: string): ClientMessage | null {
     throw: () => oneOf(THROWABLES, message.item) && (message.at === "white" || message.at === "black"),
     profile: () => true,
     reroll: () => message.what === "name" || message.what === "bot",
+    colour: () => Number.isInteger(message.bot) && (message.bot as number) >= 0 && (message.bot as number) < 2147483648,
     look: () => isLook(message.kind, message.id),
     wear: () => {
       if (!oneOf(WARDROBE, message.slot)) return false;
@@ -306,6 +307,9 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
           return connection.send({ t: "profile", profile: store.profile(token) });
         case "reroll":
           if (isMember(token)) store.reroll(token, message.what);
+          return connection.send({ t: "profile", profile: store.profile(token) });
+        case "colour":
+          if (isMember(token)) store.colour(token, message.bot);
           return connection.send({ t: "profile", profile: store.profile(token) });
         case "profile":
           return connection.send({ t: "profile", profile: store.profile(token) });

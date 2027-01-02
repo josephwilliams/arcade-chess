@@ -257,6 +257,11 @@ export class Store {
     else this.prepare("UPDATE players SET name = ? WHERE id = ?").run(newSeed(), key(token));
   }
 
+  colour(token: string, bot: number) {
+    this.row(token);
+    this.prepare("UPDATE players SET bot = ? WHERE id = ?").run(bot, key(token));
+  }
+
   wear(token: string, slot: Slot, item: string | null) {
     this.row(token);
     this.prepare(`UPDATE players SET ${{ goo: "goo", piece: "piece", hat: "hat", weapon: "weapon", dance: "dance" }[slot]} = ? WHERE id = ?`).run(slot === "goo" ? (item ?? "goo") : slot === "piece" ? (item ?? "pawn") : item, key(token));

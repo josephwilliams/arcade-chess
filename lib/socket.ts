@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
-import { IDLE_CLOSE, type ClientMessage, type ServerMessage } from "@/shared/protocol";
+import { IDLE_CLOSE, type ClientMessage, type Profile, type ServerMessage } from "@/shared/protocol";
 import { applyLooks } from "./looks";
 import { rememberBot } from "./myBot";
 
@@ -25,6 +25,8 @@ const GUEST: Account = { pass: null };
 const listeners = new Set<Listener>();
 const accountListeners = new Set<() => void>();
 let account: Account | null = null;
+/** The last profile the server sent, so a page opened later can draw at its full size at once, before its own arrives. */
+let profile: Profile | null = null;
 let queue: ClientMessage[] = [];
 let socket: WebSocket | null = null;
 /** Open, and the game server has been told who this is. */
@@ -75,6 +77,9 @@ async function hello() {
   return true;
 }
 
+/** This session's latest profile, if one has come. Not kept across a reload, so the server always has the last word. */
+export const lastProfile = () => profile;
+
 /** Who's signed in, once known. Null while it's being checked. */
 export const currentAccount = () => account;
 export function onAccountChange(listener: () => void) {
@@ -88,6 +93,7 @@ export function onAccountChange(listener: () => void) {
  */
 export async function accountChanged(userId?: string | null) {
   if (userId !== undefined && account && (account.id ?? null) === userId) return;
+  profile = null;
   if (!ready) return void (await hello());
   if (await hello()) listeners.forEach((listener) => listener.onOpen?.());
 }
@@ -136,6 +142,7 @@ function open(url: string) {
     const data = message.t === "end" ? { reason: message.result.reason, winner: message.result.winner ?? "draw" } : crumb(message);
     Sentry.addBreadcrumb({ category: "game.receive", message: message.t, data, level: message.t === "error" ? "warning" : "info" });
     if (message.t === "profile") {
+      profile = message.profile;
       rememberBot(message.profile);
       applyLooks(message.profile.looks);
     }

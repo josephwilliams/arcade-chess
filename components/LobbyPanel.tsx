@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { send, subscribe } from "@/lib/socket";
+import { lastProfile, send, subscribe } from "@/lib/socket";
 import { prepareAudio } from "@/lib/sound";
 import { DARE_RUNS, dareFor, nextDareRun, today } from "@/shared/dares";
 import { BOT_LEVELS, TIME_CONTROLS, VARIANTS, type BotLevel, type ClientMessage, type LiveGame, type Profile, type TimeControlId, type TopGame, type Variant } from "@/shared/protocol";
 import { rankOf } from "@/shared/ranks";
 import { BOT_PLAYERS, START_RATING } from "@/shared/tuning";
 import { SignInButton } from "./Account";
+import { Badge } from "./Badge";
 import { Blurb } from "./Blurb";
 import { PixelBot } from "./PixelBot";
-import { RankCard, RankEmblem } from "./RankEmblem";
+import { RankCard, RankEmblem, RankLadder } from "./RankEmblem";
 import { TopBoard } from "./TopBoard";
 
 const ids = Object.keys(TIME_CONTROLS) as TimeControlId[];
@@ -32,7 +33,7 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
   const [timeControl, setTimeControl] = useState<TimeControlId>("3+0");
   const [variant, setVariant] = useState<Variant>("standard");
   const [seeking, setSeeking] = useState<Terms | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(lastProfile);
   const [live, setLive] = useState<LiveGame[]>([]);
   const [top, setTop] = useState<TopGame | null>();
   const [online, setOnline] = useState(true);
@@ -165,17 +166,27 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
       <section className="tile dare-tile">
         {dare && (
           <Blurb icon="Dares" color={done ? "#6dff8f" : "#ffd400"} title={done ? "Dare done" : "Today’s dare"}>
-            {done ? "Done for today. New dare tomorrow." : `${dare.text}. Earns a badge.`}
+            {done ? "Done for today. New dare tomorrow." : <>{dare.text}. Earns this badge: <Badge id={dare.id} group="Dares" big={false} /></>}
           </Blurb>
         )}
-        {dare && profile?.member && <DareRun streak={streak} />}
+        {dare && <DareRun streak={profile.member ? streak : 0} profile={profile} />}
+        {/* Until the profile comes, the card holds the space it will take, so nothing moves when it fills in. */}
+        {!dare && (
+          <div className="placeholder" aria-hidden>
+            <Blurb icon="Dares" color="#ffd400" title="Today’s dare">
+              <br />
+              <span className="badge" />
+            </Blurb>
+            <div className="dare-run" />
+          </div>
+        )}
       </section>
       <Link className="tile story-tile" href="/story">
         {/* You, as you look right now: the story is yours to play. */}
         {profile ? <PixelBot {...profile} /> : <div className="pixelbot" />}
         <span>
           <strong>Story mode</strong>
-          <span>Aliens have invaded. Beat them one board at a time.</span>
+          <span>Season 1: aliens have invaded. Beat them one board at a time.</span>
         </span>
       </Link>
       <section className="tile bots-tile" aria-labelledby="bots">
@@ -222,14 +233,17 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
   );
 }
 
-/** Dares done in a row, and how far that is toward the next weapon: a pip a day for a week, then a bar. */
-function DareRun({ streak }: { streak: number }) {
+/** Dares done in a row, and how far that is toward the next weapon, shown in your goo's hand: a pip a day for a week, then a bar. */
+function DareRun({ streak, profile }: { streak: number; profile: Profile }) {
   const next = nextDareRun(streak);
   if (!next) return <p className="dare-run">{streak} days in a row. You have every dare weapon.</p>;
   const from = DARE_RUNS[DARE_RUNS.indexOf(next) - 1]?.days ?? 0;
-  const label = streak ? `Day ${streak} of ${next.days} for the ${next.name}` : `Do ${next.days} days in a row for the ${next.name}`;
+  const label = !profile.member
+    ? `Sign in, then do ${next.days} days in a row for the ${next.name}`
+    : streak ? `Day ${streak} of ${next.days} for the ${next.name}` : `Do ${next.days} days in a row for the ${next.name}`;
   return (
     <div className="dare-run">
+      <PixelBot bot={profile.bot} goo={profile.goo} piece={profile.piece} weapon={next.weapon} />
       <p>{label}</p>
       {next.days <= 7 ? (
         <span className="days" role="img" aria-label={`${streak} of ${next.days} days`}>
@@ -246,7 +260,17 @@ function DareRun({ streak }: { streak: number }) {
 
 /** Your rank at the clock you've picked, or for a guest, what signing in gets you. */
 function RankTile({ profile, timeControl }: { profile: Profile | null; timeControl: TimeControlId }) {
-  if (!profile) return <section className="tile rank-tile" aria-hidden />;
+  const ranks = useRef<HTMLDialogElement>(null);
+  // Until the profile comes, an unseen card holds the tile at the height the real one will have.
+  if (!profile) {
+    return (
+      <section className="tile rank-tile" aria-hidden>
+        <div className="placeholder">
+          <RankCard rating={START_RATING} label="Your rank" size={88} />
+        </div>
+      </section>
+    );
+  }
   if (!profile.member) {
     return (
       <section className="tile rank-tile">
@@ -262,9 +286,29 @@ function RankTile({ profile, timeControl }: { profile: Profile | null; timeContr
     );
   }
   const standing = profile.ranked[timeControl];
+  const rating = standing?.rating ?? START_RATING;
+  const open = () => {
+    ranks.current?.showModal();
+    ranks.current?.querySelector(".here")?.scrollIntoView({ block: "center" });
+  };
   return (
-    <section className="tile rank-tile">
-      <RankCard rating={standing?.rating ?? START_RATING} place={standing?.place} label={standing ? `Your ${timeControl} rank` : `Your ${timeControl} rank, once you play`} size={88} />
-    </section>
+    <>
+      <button className="tile rank-tile" onClick={open} aria-haspopup="dialog">
+        <RankCard rating={rating} place={standing?.place} label={standing ? `Your ${timeControl} rank` : `Your ${timeControl} rank, once you play`} size={88} />
+      </button>
+      {/* Every rank, with yours marked. Closes on Escape, the button, or a click outside it. */}
+      <dialog ref={ranks} className="ranks-dialog" onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}>
+        <div>
+          <header>
+            <h2>Ranks</h2>
+            <button className="button" onClick={() => ranks.current?.close()}>Close</button>
+          </header>
+          <p>
+            Your {timeControl} rating is <strong>{rating}</strong>{standing ? "." : ", where everyone starts."} Each time control has its own.
+          </p>
+          <RankLadder rating={rating} />
+        </div>
+      </dialog>
+    </>
   );
 }

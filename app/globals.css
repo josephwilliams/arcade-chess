@@ -59,6 +59,17 @@
   body > header nav {
     align-items: center;
   }
+  .home-link {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    img {
+      width: 2rem;
+      height: 2rem;
+      image-rendering: pixelated;
+    }
+  }
   body > header nav {
     display: flex;
     gap: 1.25rem;
@@ -274,6 +285,14 @@
     h2 {
       font-size: 1.25rem;
     }
+    .badge {
+      display: inline-block;
+      width: 1.5rem;
+      height: 1.5rem;
+      vertical-align: middle;
+      background-size: 100%;
+      image-rendering: pixelated;
+    }
   }
   .play-tile {
     .hero {
@@ -334,7 +353,62 @@
       font-size: 1.125rem;
     }
   }
-  /* Your rank, on the checkerboard blue of player 1. */
+  /* Your rank, on the checkerboard blue of player 1. A member's opens every rank. */
+  button.rank-tile {
+    border: 0;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      filter: brightness(1.1);
+    }
+  }
+  .ranks-dialog {
+    width: min(100% - 2rem, 52rem);
+    max-height: 85dvh;
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: var(--box);
+    color: var(--text);
+    box-shadow: 0 0 0 2px #0a0a1c, 0 0 0 4px var(--blue);
+
+    &::backdrop {
+      background: rgb(6 7 26 / 0.75);
+    }
+    > div {
+      display: grid;
+      gap: var(--gap);
+      padding: 1.25rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    h2 {
+      color: var(--bright);
+      font-size: 1.75rem;
+    }
+    p strong {
+      color: var(--yellow);
+      font-weight: 400;
+    }
+    .rank-ladder {
+      margin: 0;
+    }
+    .here {
+      padding: 0.2rem 0.4rem;
+      margin: -0.2rem -0.4rem;
+      background: var(--raised);
+      box-shadow: 0 0 0 2px var(--yellow);
+
+      small {
+        color: var(--yellow);
+      }
+    }
+  }
   .rank-tile {
     min-height: 9rem;
     align-content: center;
@@ -344,8 +418,11 @@
     background: repeating-conic-gradient(#2a74ff 0 25%, var(--blue) 0 50%) 0 0 / 3rem 3rem;
     color: #dbe6ff;
 
-    .rank-card {
+    .rank-card,
+    > .placeholder {
       grid-column: 1 / -1;
+    }
+    .rank-card {
       padding: 0;
       background: none;
       font-size: 1.125rem;
@@ -370,12 +447,33 @@
       gap: 0.5rem;
     }
   }
+  /* Something held in place, unseen, while what goes there loads. */
+  .placeholder {
+    visibility: hidden;
+  }
+  /* In a tile, what it holds is laid out as the real thing will be, gaps and all. */
+  .tile > .placeholder {
+    display: contents;
+  }
   /* The run of dares done in a row, under today's. */
   .dare-run {
     display: grid;
-    gap: 0.4rem;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.4rem 0.75rem;
     margin-top: 0.75rem;
     color: var(--text);
+
+    &:empty {
+      min-height: 5.25rem;
+    }
+    /* Your goo, holding what the run is for: whole, at the size it's drawn without cropping to the head. */
+    .pixelbot {
+      grid-row: 1 / span 2;
+      width: 5.25rem;
+      background: var(--raised);
+      border-radius: 0.5rem;
+    }
 
     .days {
       display: flex;
@@ -1346,6 +1444,16 @@
     .clock {
       grid-area: 2 / 1 / auto / -1;
     }
+    /* Each goo sits in its own framed box, so a hat or arm meeting the edge reads as filling the frame, not cut off. */
+    .avatar {
+      margin: 0.5rem 0 0.5rem 0.5rem;
+    }
+    .pixelbot {
+      background: rgb(0 0 0 / 0.28);
+      border-radius: 0.5rem;
+      outline: 2px solid rgb(255 255 255 / 0.18);
+      outline-offset: -2px;
+    }
   }
 
   /* What they've taken, in the empty half of the clock's row. */
@@ -2206,6 +2314,64 @@
     }
   }
 
+  /* A wardrobe section folds up to its heading, so the page isn't a mile long. */
+  .drawer > summary {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+    padding-bottom: 0.75rem;
+    list-style: none;
+    cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &::before {
+      content: "▸";
+      color: var(--yellow);
+      font-size: 1.5rem;
+    }
+    h2 {
+      padding: 0;
+    }
+    small {
+      font-size: 1.125rem;
+    }
+  }
+  .drawer[open] > summary::before {
+    content: "▾";
+  }
+
+  /* Board and pieces, with a board beside the choices that shows them as you pick. */
+  .looks-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 2rem;
+    align-items: start;
+
+    > :not(.look-preview) {
+      grid-column: 1;
+    }
+  }
+  .look-preview {
+    grid-column: 2;
+    grid-row: 1 / span 6;
+    width: 18rem;
+    aspect-ratio: 1;
+  }
+  @media (width < 48rem) {
+    .looks-picker {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .look-preview {
+      grid-column: 1;
+      grid-row: auto;
+      margin-bottom: var(--gap);
+      width: min(100%, 18rem);
+    }
+  }
+
   /* Board and pieces: a row of choices for each, with a sample in each button. */
   .looks {
     display: flex;
@@ -2312,10 +2478,56 @@
     .me .pixelbot {
       width: 10.5rem;
     }
+    .colours {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--gap);
+
+      button {
+        padding: 0.25rem;
+        background: var(--box);
+        cursor: pointer;
+
+        &:hover {
+          background: var(--raised);
+        }
+        &[aria-pressed="true"] {
+          box-shadow: 0 0 0 3px var(--yellow);
+        }
+      }
+      .pixelbot {
+        width: 3.5rem;
+      }
+    }
+    .settings {
+      position: relative;
+
+      > div {
+        position: absolute;
+        top: calc(100% + 0.5rem);
+        right: 0;
+        z-index: 20;
+        display: grid;
+        gap: var(--gap);
+        min-width: 14rem;
+        padding: var(--gap);
+        background: var(--raised);
+        box-shadow: 0 0 0 2px #0a0a1c;
+      }
+    }
     > footer {
       display: flex;
       flex-wrap: wrap;
       gap: 1rem;
+    }
+    /* A long scroll up on a phone; on a wide screen the top is never far. */
+    .to-top {
+      margin-left: auto;
+    }
+    @media (width >= 48rem) {
+      .to-top {
+        display: none;
+      }
     }
   }
 
