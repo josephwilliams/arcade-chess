@@ -166,7 +166,7 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
       <section className="tile dare-tile">
         {dare && (
           <Blurb icon="Dares" color={done ? "#6dff8f" : "#ffd400"} title={done ? "Dare done" : "Today’s dare"}>
-            {done ? "Done for today. New dare tomorrow." : <>{dare.text}. Earns this badge: <Badge id={dare.id} group="Dares" big={false} /></>}
+            {done ? "Done for today. New dare tomorrow." : <>{dare.text}. <Badge id={dare.id} group="Dares" big={false} /></>}
           </Blurb>
         )}
         {dare && <DareRun streak={profile.member ? streak : 0} profile={profile} />}
@@ -238,9 +238,9 @@ function DareRun({ streak, profile }: { streak: number; profile: Profile }) {
   const next = nextDareRun(streak);
   if (!next) return <p className="dare-run">{streak} days in a row. You have every dare weapon.</p>;
   const from = DARE_RUNS[DARE_RUNS.indexOf(next) - 1]?.days ?? 0;
-  const label = !profile.member
-    ? `Sign in, then do ${next.days} days in a row for the ${next.name}`
-    : streak ? `Day ${streak} of ${next.days} for the ${next.name}` : `Do ${next.days} days in a row for the ${next.name}`;
+  // A guest sees only that there's a prize: no goo, no weapon, until they sign in.
+  if (!profile.member) return <p className="dare-run">Sign in to unlock a prize</p>;
+  const label = streak ? `Day ${streak} of ${next.days} for the ${next.name}` : `Do ${next.days} days in a row for the ${next.name}`;
   return (
     <div className="dare-run">
       <PixelBot bot={profile.bot} goo={profile.goo} piece={profile.piece} weapon={next.weapon} />

@@ -294,7 +294,12 @@
       image-rendering: pixelated;
     }
   }
+  /* The title card: a violet dusk over the navy, glowing pink behind the octopus. */
   .play-tile {
+    background:
+      radial-gradient(90% 45% at 50% 28%, rgb(255 70 150 / 0.2), transparent 70%),
+      linear-gradient(180deg, #2a1c66 0%, #1a1850 40%, var(--box) 75%);
+
     .hero {
       width: min(100%, 24rem);
       justify-self: center;
@@ -464,7 +469,9 @@
     margin-top: 0.75rem;
     color: var(--text);
 
-    &:empty {
+    /* Held at the height of a goo, so nothing moves when the card fills in. */
+    &:empty,
+    &:is(p) {
       min-height: 5.25rem;
     }
     /* Your goo, holding what the run is for: whole, at the size it's drawn without cropping to the head. */
@@ -519,7 +526,7 @@
     grid-template-rows: auto 1fr;
     align-content: stretch;
     position: relative;
-    overflow: hidden;
+    overflow: clip;
     isolation: isolate;
 
     h2 {
@@ -620,6 +627,19 @@
     }
     .small-print {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    /* A wide, short card: the buttons keep the left two thirds and he gets the right, head and eyes in full, arms trailing behind. */
+    .bots-tile > div {
+      margin-right: 34%;
+    }
+    /* Sized to the card's height, which holds steady as it widens, so his head always fits. */
+    .bots-octopus {
+      top: 50%;
+      right: -8.5rem;
+      width: auto;
+      height: 127%;
+      aspect-ratio: 2;
+      translate: 0 -40%;
     }
   }
 
