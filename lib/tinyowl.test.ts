@@ -13,13 +13,13 @@ test("without a key, nothing is sent", async () => {
   assert.equal(await notify("t", "b"), false);
 });
 
-test("an alert goes to the arcadechess group only, with the key, and a failure is reported, not thrown", async () => {
+test("an alert goes to the Arcade Chess group only, with the key, and a failure is reported, not thrown", async () => {
   process.env.TINYOWL_API_KEY = "owl_test";
   const sent: RequestInit[] = [];
   globalThis.fetch = async (_url, init) => (sent.push(init!), new Response(null, { status: 200 }));
   assert.equal(await notify("500 people on at once", "Now 512."), true);
   const body = JSON.parse(String(sent[0].body));
-  assert.deepEqual(body.groups, ["arcadechess"]);
+  assert.deepEqual(body.groups, ["arcade-chess"]);
   assert.match(body.title, /500 people on at once/);
   assert.equal((sent[0].headers as Record<string, string>).Authorization, "Bearer owl_test");
 
