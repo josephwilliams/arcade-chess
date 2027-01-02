@@ -415,7 +415,8 @@ export class Game {
       if (result.winner) this.score[result.winner]++;
       else for (const color of COLORS) this.score[color] += 0.5;
     }
-    if (result.reason !== "aborted") this.options.store?.saveGame(this.record(result), this.seats);
+    // Every game with both players is kept, called off ones too, so its link always opens it. Histories skip those.
+    if (this.player("white") && this.player("black")) this.options.store?.saveGame(this.record(result), this.seats);
     const ratings = this.rate(result);
     this.players = null;
     this.broadcast({ t: "end", result, clocks, ratings, score: this.score });

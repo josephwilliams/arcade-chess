@@ -18,6 +18,8 @@ void engines.ready.then(() => {
       if (server.clients.size) fetch(keepAwake, { method: "POST" }).catch((error) => console.error("Could not stay awake:", error.message));
     }, 5 * 60_000);
   }
+  // Stopped, as a deploy does: games still going are called off and kept, so their links don't die.
+  for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => server.close(() => process.exit(0)));
   server.on("listening", () => console.log(`Game server ready on ws://localhost:${port}`));
   server.on("error", (error) => {
     console.error(`Game server failed: ${error.message}`);

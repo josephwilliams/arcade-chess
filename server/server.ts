@@ -356,6 +356,6 @@ export function startServer(port: number, engines: GameEngines, store: Store, { 
     };
   };
 
-  server.on("close", () => (clearInterval(heartbeat), clearInterval(meter)));
+  server.on("close", () => (clearInterval(heartbeat), clearInterval(meter), lobby.abortAll()));
   return server;
 }

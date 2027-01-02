@@ -409,7 +409,7 @@ export function GameScreen({ id }: { id: string }) {
       <main className="notice">
         <Octopus />
         <h1>We can’t find this game</h1>
-        <p>The link may be wrong, or the game was called off before it ended. We only started keeping finished games recently, so older ones are gone.</p>
+        <p>The link may be wrong, or the game is from before we kept every game.</p>
         <Link className="button primary" href="/">Start a new game</Link>
       </main>
     );

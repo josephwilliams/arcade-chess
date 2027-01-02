@@ -161,7 +161,7 @@ test("a game can be analysed only once it's over, and what's sent holds no secre
   }
 });
 
-test("finished games outlive the server's memory and a restart, whatever the start, and aborted ones aren't kept", async (t) => {
+test("finished games outlive the server's memory and a restart, whatever the start, and so do called-off ones and ones the server stopped", async (t) => {
   const path = join(mkdtempSync(join(tmpdir(), "arcade-")), "games.db");
   const lobby = new Lobby(idle, new Store(path));
   const sent: ServerMessage[] = [];
@@ -179,6 +179,11 @@ test("finished games outlive the server's memory and a restart, whatever the sta
   const bot = finish(lobby.playBot(MINE, terms, "easy"), "e2e4 e7e5 g1f3");
   const mission = finish(lobby.playMission(MINE, missionById("cop")!), "a2a3 a7a6");
   const aborted = finish(lobby.playBot(MINE, terms, "easy"), "e2e4");
+  const stopped = lobby.playBot(MINE, terms, "easy");
+  stopped.connect(me, MINE);
+  stopped.move(me, "e2e4", 1);
+  lobby.abortAll();
+  assert.equal(stopped.status, "over", "a stopping server calls off games still going");
   const shuffled = lobby.playBot(MINE, { ...terms, variant: "chess960" }, "hard");
   const first = [...positionAfter([], shuffled.start).allDests()].flatMap(([from, to]) => [...to].map((to) => makeUci({ from, to })))[0];
   finish(shuffled, `${first} ${first.replace(/1/g, "8").replace(/2/g, "7").replace(/3/g, "6").replace(/4/g, "5")}`);
@@ -199,7 +204,11 @@ test("finished games outlive the server's memory and a restart, whatever the sta
       assert.deepEqual([view, result], [game.bot === "white" ? "black" : "white", game.result]);
     }
   }
-  for (const id of [aborted.options.id, "neverwas"]) assert.deepEqual(await askPast(address, id, "join"), [{ t: "error", code: "not_found" }]);
+  for (const game of [aborted, stopped]) {
+    const [message] = await askPast(address, game.options.id, "join");
+    assert.ok(message.t === "past" && message.game.result.reason === "aborted", "its link still opens it");
+  }
+  assert.deepEqual(await askPast(address, "neverwas", "join"), [{ t: "error", code: "not_found" }]);
   restarted.close();
   assert.ok(!readFileSync(path).includes(MINE) && !readFileSync(`${path}-wal`).includes(MINE), "no tokens on disk");
 });

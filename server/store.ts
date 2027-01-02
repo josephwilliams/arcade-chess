@@ -418,9 +418,9 @@ export class Store {
   history(id: string, before = Number.MAX_SAFE_INTEGER, size = HISTORY_PAGE): { games: HistoryGame[]; more: boolean } {
     const rows = this.prepare(`
         SELECT * FROM (
-          SELECT id, fen, chess960, moves, time_control, players, winner, reason, ended_at, 'white' AS color, black_player AS opponent FROM games WHERE white_player = ? AND ended_at < ?
+          SELECT id, fen, chess960, moves, time_control, players, winner, reason, ended_at, 'white' AS color, black_player AS opponent FROM games WHERE white_player = ? AND ended_at < ? AND reason != 'aborted'
           UNION ALL
-          SELECT id, fen, chess960, moves, time_control, players, winner, reason, ended_at, 'black' AS color, white_player AS opponent FROM games WHERE black_player = ? AND ended_at < ?
+          SELECT id, fen, chess960, moves, time_control, players, winner, reason, ended_at, 'black' AS color, white_player AS opponent FROM games WHERE black_player = ? AND ended_at < ? AND reason != 'aborted'
         ) ORDER BY ended_at DESC, id LIMIT ?`)
       .all(id, before, id, before, size + 1) as unknown as (GameRow & { id: string; color: Color; opponent: string | null })[];
     const games = rows.slice(0, size).map((row): HistoryGame => {

@@ -111,13 +111,20 @@ export function Analysis({ study }: { study: Study }) {
     return (
       <section className={`strip ${color} ${color === view ? "bottom" : "top"}`}>
         <PixelBot {...look} mood={winner === color ? "dance" : winner ? "cry" : "float"} />
-        <strong>{name}</strong>
-        {rating !== undefined && <RankName rating={rating} />}
-        {count > 0 && <b>{count === 1 ? "1 blunder" : `${count} blunders`}</b>}
-        {like[color] !== null && (
-          <span className="played-like">
-            Played like <RankName rating={like[color]} />
-          </span>
+        {/* Who, on top; how they played, quieter, underneath. */}
+        <div>
+          <strong>{name}</strong>
+          {rating !== undefined && <RankName rating={rating} />}
+        </div>
+        {(like[color] !== null || count > 0) && (
+          <p>
+            {like[color] !== null && (
+              <span className="played-like">
+                Played like <RankName rating={like[color]} />
+              </span>
+            )}
+            {count > 0 && <b>{count === 1 ? "1 blunder" : `${count} blunders`}</b>}
+          </p>
         )}
       </section>
     );

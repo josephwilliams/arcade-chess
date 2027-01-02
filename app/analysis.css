@@ -58,12 +58,25 @@
 }
 
 .strip {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  column-gap: 0.5rem;
   padding-right: 0.5rem;
   color: #fff;
   font-size: 1.25rem;
+
+  > div,
+  > p {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  > p {
+    font-size: 1rem;
+    color: var(--text);
+  }
 
   &.white {
     background: linear-gradient(90deg, var(--white-side) 30%, var(--box));
@@ -72,6 +85,7 @@
     background: linear-gradient(90deg, var(--black-side) 30%, var(--box));
   }
   .pixelbot {
+    grid-row: span 2;
     width: 2.75rem;
   }
   strong {
@@ -80,7 +94,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  span {
+  > div span {
     color: var(--yellow);
   }
   b {

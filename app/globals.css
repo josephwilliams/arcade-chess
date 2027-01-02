@@ -1109,6 +1109,10 @@
     }
   }
 
+  /* A notice's button is as wide as its words, not the page. */
+  .notice > .button {
+    justify-self: start;
+  }
   .notice,
   /* A player's finished games: the result, who against and how, then a replay. */
   .history {

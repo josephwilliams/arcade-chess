@@ -34,6 +34,11 @@ export class Lobby {
 
   find = (id: string) => this.games.get(id);
 
+  /** Calls off every game still going, so each is kept and its link still works after the server stops. */
+  abortAll() {
+    for (const game of this.games.values()) game.abort();
+  }
+
   invite(token: string, { timeControl, variant }: Terms): Game {
     const game = this.newGame({ timeControl, start: startFor(variant) });
     game.seat(token);
