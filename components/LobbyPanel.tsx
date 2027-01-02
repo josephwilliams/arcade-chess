@@ -186,19 +186,25 @@ export function LobbyPanel({ hero, children }: { hero: ReactNode; children: Reac
       </section>
       <RankTile profile={profile} timeControl={timeControl} />
       <section className="tile dare-tile">
+        {/* The dare, and big beside it, the badge it wins. */}
         {dare && (
-          <Blurb icon="Dares" color={done ? "#6dff8f" : "#ffd400"} title={done ? "Dare done" : "Today’s dare"}>
-            {done ? "Done for today. New dare tomorrow." : <>{dare.text}. <Badge id={dare.id} group="Dares" big={false} /></>}
-          </Blurb>
+          <div className="dare-today">
+            <Blurb icon="Dares" color={done ? "#6dff8f" : "#ffd400"} title={done ? "Dare done" : "Today’s dare"}>
+              {done ? "Done for today. New dare tomorrow." : `${dare.text}.`}
+            </Blurb>
+            <Badge id={dare.id} group="Dares" big />
+          </div>
         )}
         {dare && <DareRun streak={profile.member ? streak : 0} profile={profile} />}
         {/* Until the profile comes, the card holds the space it will take, so nothing moves when it fills in. */}
         {!dare && (
           <div className="placeholder" aria-hidden>
-            <Blurb icon="Dares" color="#ffd400" title="Today’s dare">
-              <br />
+            <div className="dare-today">
+              <Blurb icon="Dares" color="#ffd400" title="Today’s dare">
+                <br />
+              </Blurb>
               <span className="badge" />
-            </Blurb>
+            </div>
             <div className="dare-run" />
           </div>
         )}
@@ -260,12 +266,11 @@ function DareRun({ streak, profile }: { streak: number; profile: Profile }) {
   const next = nextDareRun(streak);
   if (!next) return <p className="dare-run">{streak} days in a row. You have every dare weapon.</p>;
   const from = DARE_RUNS[DARE_RUNS.indexOf(next) - 1]?.days ?? 0;
-  // A guest sees only that there's a prize: no goo, no weapon, until they sign in.
-  if (!profile.member) return <p className="dare-run prize">Sign in to unlock a prize</p>;
   const label = streak ? `Day ${streak} of ${next.days} for the ${next.name}` : `Do ${next.days} days in a row for the ${next.name}`;
   return (
-    <div className="dare-run">
-      <PixelBot bot={profile.bot} goo={profile.goo} piece={profile.piece} weapon={next.weapon} />
+    // A guest's run is the same, without their goo holding the prize.
+    <div className={profile.member ? "dare-run" : "dare-run guest"}>
+      {profile.member && <PixelBot bot={profile.bot} goo={profile.goo} piece={profile.piece} weapon={next.weapon} />}
       <p>{label}</p>
       {next.days <= 7 ? (
         <span className="days" role="img" aria-label={`${streak} of ${next.days} days`}>
@@ -316,7 +321,7 @@ function RankTile({ profile, timeControl }: { profile: Profile | null; timeContr
   return (
     <>
       <button className="tile rank-tile" onClick={open} aria-haspopup="dialog">
-        <RankCard rating={rating} place={standing?.place} label={standing ? `Your ${timeControl} rank` : `Your ${timeControl} rank, once you play`} size={88} />
+        <RankCard rating={rating} place={standing?.place} label={`${profile.name}’s ${timeControl} rank${standing ? "" : ", once you play"}`} size={88} />
       </button>
       {/* Every rank, with yours marked. Closes on Escape, the button, or a click outside it. */}
       <dialog ref={ranks} className="ranks-dialog" onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}>

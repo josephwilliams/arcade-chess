@@ -1087,3 +1087,46 @@ test("people playing counts two in a game between people and one in a game again
   assert.equal(lobby.players(), 3);
   lobby.abortAll();
 });
+
+test("with no one playing, the bots play each other on the homepage, count for nothing, and give way to a real game", async (t) => {
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  t.after(() => mock.timers.reset());
+  const store = new Store(":memory:");
+  // Always the first legal move: enough to keep a game going.
+  const play = async ({ moves }: { moves: string[] }) => [...positionAfter(moves).allDests()].flatMap(([from, to]) => [...to].map((to) => makeUci({ from, to })))[0] ?? null;
+  const lobby = new Lobby({ analyse: async () => null, play }, store);
+  const seen: (TopGame | null)[] = [];
+  lobby.top.follow({ send: (m) => m.t === "top" && seen.push(m.game) });
+  const moves = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      mock.timers.tick(5_000);
+    }
+  };
+
+  lobby.startHouse();
+  await moves(2);
+  const house = seen.at(-1)!;
+  assert.ok(house && house.moves >= 2, "on the homepage once both sides have moved");
+  const bots = Object.values(BOT_PLAYERS).map(({ name }) => name);
+  assert.ok(bots.includes(house.players.white.name) && bots.includes(house.players.black.name), "under the bots' own names");
+  lobby.startHouse();
+  const live = lobby.live();
+  assert.equal(live.t === "live" && live.games.length, 1, "one at a time");
+  assert.equal(lobby.players(), 0, "nobody is playing");
+
+  await moves(6);
+  assert.ok(seen.at(-1)!.moves > house.moves, "it carries on by itself");
+
+  const players = [0, 1].map((n) => ({ token: memberToken(`real-player-number-${n}`), connection: { send: () => {} } as Connection }));
+  let id = "";
+  players[1].connection.send = (m) => void (m.t === "created" && (id = m.id));
+  for (const { token, connection } of players) lobby.seek(token, connection, { timeControl: "3+0", variant: "standard" });
+  const game = lobby.find(id)!;
+  for (const { token, connection } of players) game.connect(connection, token);
+  for (const uci of ["e2e4", "e7e5"]) players.forEach(({ connection }) => game.move(connection, uci, game.moves.length + 1));
+  assert.equal(seen.at(-1)!.id, id, "a real game takes the homepage at once");
+
+  lobby.abortAll();
+  assert.equal(store.gamesPlayed(), 1, "only the real game is kept");
+});

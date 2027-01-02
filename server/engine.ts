@@ -137,7 +137,7 @@ export class EnginePool {
 }
 
 
-/** Works out the effects for games between people. Bots run in the player's browser. */
+/** Works out the effects for games between people, and plays the house games. Other bots run in the player's browser. */
 export class Engines {
   private pool: EnginePool;
   private cache = new Map<string, Eval>();
@@ -178,6 +178,12 @@ export class Engines {
       this.cache.set(key, value);
     }
     return value;
+  };
+
+  /** A move for a bot the server plays itself, as on the homepage while no one else is playing. */
+  play = async (line: Line, nodes: number): Promise<string | null> => {
+    const result = await this.pool.search(line, { options: ["MultiPV value 1"], go: `go nodes ${nodes}` });
+    return result?.bestMove && result.bestMove !== "(none)" ? result.bestMove : null;
   };
 
   close = () => {

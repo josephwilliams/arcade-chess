@@ -46,10 +46,17 @@ const sandbox = await Sandbox.getOrCreate({
 
 // Its size is left alone: the admin page's setting, or the load, picks it each time it wakes.
 
+// Started detached and checked on every second. Streaming its output or waiting on it holds a connection open, and
+// long-held connections get dropped on the way here, failing the deploy with "other side closed".
 async function run(script: string) {
-  const result = await sandbox.runCommand({ cmd: "bash", args: ["-euc", script], cwd: HOME });
-  if (result.exitCode !== 0) throw new Error(`${script}\n${await result.stderr()}`);
-  return result.stdout();
+  const { cmdId } = await sandbox.runCommand({ cmd: "bash", args: ["-euc", script], cwd: HOME, detached: true });
+  let command = await sandbox.getCommand(cmdId);
+  while (command.exitCode === null) {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    command = await sandbox.getCommand(cmdId);
+  }
+  if (command.exitCode !== 0) throw new Error(`${script}\n${await command.stderr()}`);
+  return command.stdout();
 }
 
 await run(`mkdir -p data; [ -x stockfish ] || {

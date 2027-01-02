@@ -42,6 +42,8 @@ export interface ServerOptions {
   /** Web origins allowed to connect. Leave out to allow any, as in development. */
   origins?: string[];
   idleMs?: number;
+  /** Bots play each other on the homepage while no one else is playing. */
+  house?: boolean;
 }
 
 /** Returns null for anything that isn't a well-formed client message. */
@@ -115,9 +117,9 @@ export function startServer(
   port: number,
   engines: GameEngines,
   store: Store,
-  { origins, idleMs = IDLE_MS }: ServerOptions = {},
+  { origins, idleMs = IDLE_MS, house = false }: ServerOptions = {},
 ): WebSocketServer & { players(): number } {
-  const lobby = new Lobby(engines, store);
+  const lobby = new Lobby(engines, store, house);
   const perAddress = new Map<string, number>();
   const server = new WebSocketServer({
     port,

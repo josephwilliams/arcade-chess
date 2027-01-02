@@ -482,12 +482,15 @@
     &:empty {
       min-height: 5.25rem;
     }
-    /* A guest's line sits under the dare's words, in line with them. */
-    &.prize {
-      display: block;
-      margin-top: 0.5rem;
+    /* A guest's run lines up with the dare's words above it. */
+    &.guest {
+      grid-template-columns: minmax(0, 1fr);
       padding-left: 2.75rem;
-      font-size: 1.125rem;
+
+      p {
+        font-size: 1.125rem;
+        line-height: 1.1;
+      }
     }
     /* Your goo, holding what the run is for: whole, at the size it's drawn without cropping to the head. */
     .pixelbot {
@@ -513,6 +516,19 @@
   }
   .dare-tile {
     align-content: center;
+  }
+  .dare-today {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+
+    > .badge {
+      width: 3.5rem;
+      height: 3.5rem;
+      background-size: 100%;
+      image-rendering: pixelated;
+    }
   }
   .story-tile {
     grid-template-columns: auto minmax(0, 1fr);

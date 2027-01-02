@@ -7,7 +7,8 @@ const FRESH_MS = 1_000;
 
 /** Both sides have moved, so it isn't about to be called off. */
 const underway = (game: Game | null): game is Game => game?.status === "playing" && game.moves.length >= 2;
-const strength = (game: Game) => (game.cast().white.rating + game.cast().black.rating) / 2;
+/** A house game is there only for want of anything else: any real game beats it. */
+const strength = (game: Game) => (game.options.house ? -Infinity : (game.cast().white.rating + game.cast().black.rating) / 2);
 
 /**
  * Keeps the lobby up to date with the strongest quick-match game. Each change is worked out once,

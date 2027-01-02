@@ -12,7 +12,7 @@ const engines = new Engines();
 void engines.ready.then(() => {
   const origins = process.env.ALLOWED_ORIGINS?.split(",");
   const store = new Store();
-  const server = startServer(port, engines, store, { origins });
+  const server = startServer(port, engines, store, { origins, house: true });
   // A host that sleeps when unused is kept awake for as long as anyone is connected.
   const keepAwake = process.env.KEEP_AWAKE_URL;
   if (keepAwake) {

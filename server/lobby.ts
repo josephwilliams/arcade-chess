@@ -18,6 +18,24 @@ interface Seek {
 }
 
 const LIVE_SHOWN = 6;
+/** House games: how deep each bot searches, how often the lobby checks whether one is wanted, and the gap between moves. */
+const HOUSE_NODES: Record<BotLevel, number> = { easy: 200, medium: 1_500, hard: 8_000 };
+const HOUSE_CHECK_MS = 10_000;
+const HOUSE_THINK_MS = [1_000, 4_000] as const;
+/** Common first moves, so the house games don't all go the same way. */
+const HOUSE_OPENINGS = [
+  "e2e4 e7e5 g1f3 b8c6",
+  "e2e4 c7c5 g1f3 d7d6",
+  "e2e4 e7e6 d2d4 d7d5",
+  "e2e4 c7c6 d2d4 d7d5",
+  "e2e4 d7d5 e4d5 d8d5",
+  "d2d4 d7d5 c2c4 e7e6",
+  "d2d4 g8f6 c2c4 g7g6",
+  "d2d4 g8f6 c2c4 e7e6",
+  "c2c4 e7e5 b1c3 g8f6",
+  "g1f3 d7d5 g2g3 g8f6",
+].map((line) => line.split(" "));
+const HOUSE_SEAT = "house";
 /** Everyone in the lobby asks for the list every few seconds, and they can all have the same one. */
 const LIVE_CACHE_MS = 2_000;
 const startFor = (variant: Variant) => (variant === "chess960" ? chess960Start(randomInt(960)) : STANDARD);
@@ -29,15 +47,50 @@ export class Lobby {
   private seeks = new Map<string, Seek>();
   private listed: { message: ServerMessage; until: number } | null = null;
   readonly top = new TopFeed(() => this.games.values());
+  private house: Game | null = null;
+  private housing: NodeJS.Timeout | undefined;
 
-  constructor(private engines: GameEngines, private store: Store) {}
+  constructor(private engines: GameEngines, private store: Store, house = false) {
+    if (house && engines.play) (this.housing = setInterval(() => this.startHouse(), HOUSE_CHECK_MS)).unref();
+  }
 
   find = (id: string) => this.games.get(id);
 
   /** Calls off every game still going, so each is kept and its link still works after the server stops. */
   abortAll() {
+    clearInterval(this.housing);
     for (const game of this.games.values()) game.abort();
   }
+
+  /**
+   * With no one playing anyone, the bots play each other, so the homepage always has a game on. It's listed under the
+   * bots' own names, kept nowhere, and counts for nothing; a real game takes the homepage from it at once.
+   */
+  startHouse() {
+    if (this.house || !this.engines.play) return;
+    if ([...this.games.values()].some(({ status, options }) => status === "playing" && options.open)) return;
+    const levels: BotLevel[] = ["easy", "medium", "hard"];
+    const [a, b] = levels.sort(() => Math.random() - 0.5);
+    const game = this.newGame({ timeControl: "3+2", start: STANDARD, open: true, bot: { color: randomColor(), level: a }, house: b });
+    const seat = game.seat(HOUSE_SEAT)!;
+    const levelOf = (color: Color) => (color === seat ? b : a);
+    const opening = HOUSE_OPENINGS[randomInt(HOUSE_OPENINGS.length)];
+    const driver: Connection = { send: () => {} };
+    game.connections.set(driver, seat);
+    this.house = game;
+    const next = async () => {
+      if (game.status !== "playing") return;
+      const ply = game.moves.length + 1;
+      const uci = opening[ply - 1] ?? (await this.engines.play!({ start: game.start, moves: [...game.moves] }, HOUSE_NODES[levelOf(ply % 2 ? "white" : "black")]));
+      const [least, most] = HOUSE_THINK_MS;
+      setTimeout(() => uci && game.status === "playing" && game.move(driver, uci, ply), least + Math.random() * (most - least)).unref();
+    };
+    this.houseMoves.set(game, next);
+    void next();
+  }
+
+  /** After each move of a house game, the next one. */
+  private houseMoves = new Map<Game, () => Promise<void>>();
 
   invite(token: string, { timeControl, variant }: Terms): Game {
     const game = this.newGame({ timeControl, start: startFor(variant) });
@@ -92,7 +145,7 @@ export class Lobby {
 
   /** Everything going on, for the admin dashboard. */
   census() {
-    const games = [...this.games.values()];
+    const games = [...this.games.values()].filter(({ options }) => !options.house);
     const playing = games.filter(({ status }) => status === "playing");
     return {
       playing: playing.length,
@@ -155,7 +208,14 @@ export class Lobby {
       id,
       engines: this.engines,
       store: this.store,
-      onChange: this.top.changed,
+      onChange: (game) => {
+        this.top.changed(game);
+        if (game.status === "playing") void this.houseMoves.get(game)?.();
+        else if (game === this.house) {
+          this.house = null;
+          this.houseMoves.delete(game);
+        }
+      },
       onOver: () => setTimeout(() => this.games.delete(id), FINISHED_TTL_MS).unref(),
       onRematch: this.rematch,
     });

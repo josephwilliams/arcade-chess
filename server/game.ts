@@ -38,6 +38,8 @@ export interface GameEngines {
   analyse(line: Line, key: string, before: (Eval | null)[]): Promise<Eval | null>;
   /** How busy the engines are, for the admin dashboard. */
   stats?(): { size: number; busy: number; queued: number; searches: number; quick: number };
+  /** A move for a bot the server plays itself, from a search this many nodes deep. */
+  play?(line: Line, nodes: number): Promise<string | null>;
 }
 
 /** A connected browser tab. */
@@ -60,6 +62,8 @@ export interface GameOptions {
   mission?: Mission;
   /** Matched by the lobby: listed for anyone to watch, and it counts for the leaderboard. */
   open?: boolean;
+  /** The server playing itself, for the homepage while no one else is: the seated side is this bot too. */
+  house?: BotLevel;
   score?: Record<Color, number>;
   /** The side that lost the game this is a rematch of. */
   grudge?: Color | null;
@@ -82,6 +86,8 @@ export class Game {
   readonly bot: Color | null;
   /** The bot as it plays this game: its rating is rolled once, within its spread. */
   private readonly botPlayer: PlayerInfo | null;
+  /** In a house game, the bot in the seat. */
+  private readonly housePlayer: PlayerInfo | null;
   status: GameState["status"] = "waiting";
   result: GameResult | null = null;
   score: Record<Color, number>;
@@ -110,8 +116,9 @@ export class Game {
     const { mission, bot, start = STANDARD, clock = TIME_CONTROLS[options.timeControl], score = { white: 0, black: 0 } } = options;
     this.start = start;
     this.bot = mission?.battle ? other(mission.battle.you) : (bot?.color ?? null);
-    const spread = bot ? BOT_SPREAD[bot.level] : 0;
-    this.botPlayer = bot ? { ...BOT_PLAYERS[bot.level], rating: BOT_PLAYERS[bot.level].rating + Math.round((Math.random() * 2 - 1) * spread) } : null;
+    const rolled = (level: BotLevel) => ({ ...BOT_PLAYERS[level], rating: BOT_PLAYERS[level].rating + Math.round((Math.random() * 2 - 1) * BOT_SPREAD[level]) });
+    this.botPlayer = bot ? rolled(bot.level) : null;
+    this.housePlayer = options.house ? rolled(options.house) : null;
     this.pos = positionAfter([], start);
     this.keys = [positionKey(this.pos)];
     this.feats = new FeatTracker(start);
@@ -240,6 +247,7 @@ export class Game {
     const { mission, store } = this.options;
     // Other You is drawn as whoever it's playing.
     if (this.bot === color) return mission?.battle ? castInfo(mission.battle.boss, mission.battle.rating, this.player(color === "white" ? "black" : "white") ?? undefined) : this.botPlayer!;
+    if (this.housePlayer) return this.housePlayer;
     const token = this.seats[color];
     if (!token || !store) return null;
     const ladder = this.ladder();
@@ -416,7 +424,9 @@ export class Game {
       else for (const color of COLORS) this.score[color] += 0.5;
     }
     // Every game with both players is kept, called off ones too, so its link always opens it. Histories skip those.
-    if (this.player("white") && this.player("black")) this.options.store?.saveGame(this.record(result), this.seats);
+    // The house's games are only filler for the homepage, and aren't kept.
+    const kept = !this.options.house && this.player("white") && this.player("black");
+    if (kept) this.options.store?.saveGame(this.record(result), this.seats);
     const ratings = this.rate(result);
     this.players = null;
     this.broadcast({ t: "end", result, clocks, ratings, score: this.score });
