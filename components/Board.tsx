@@ -60,6 +60,8 @@ export const Board = memo(function Board({ orientation, start = STANDARD, bothSi
   /** The move to make when the rules leave only one. Counting legal moves, not judging them, so it gives nothing away. */
   const forced = useRef<[from: Key, to: Key] | null>(null);
   const [promoting, setPromoting] = useState<{ from: Key; to: Key } | null>(null);
+  /** Where the only legal move lands, so the board can say why it's the only one on offer. */
+  const [forcedTo, setForcedTo] = useState<Key | null>(null);
 
   function show(next: string[], playable: boolean, slideMs = SLIDE_MS) {
     moves.current = next;
@@ -68,6 +70,7 @@ export const Board = memo(function Board({ orientation, start = STANDARD, bothSi
     const dests = playable && (bothSides || pos.turn === orientation) ? chessgroundDests(pos, { chess960: start.chess960 }) : new Map<Key, Key[]>();
     const choices = [...dests].flatMap(([from, to]) => to.map((key): [Key, Key] => [from as Key, key as Key]));
     forced.current = choices.length === 1 && !bothSides ? choices[0] : null;
+    setForcedTo(forced.current?.[1] ?? null);
     setPromoting(null);
     ground.current?.set({
       animation: { duration: slideMs },
@@ -162,6 +165,7 @@ export const Board = memo(function Board({ orientation, start = STANDARD, bothSi
   return (
     <div className="board">
       <div ref={element} className="cg-wrap" />
+      {forcedTo && <ForcedTag square={forcedTo} orientation={orientation} />}
       {promoting && (
         <div className="promotion" onClick={() => show(moves.current, true)}>
           <div className={`promotion-choices ${promoter === orientation ? "" : "far"}`} style={{ left: `${(orientation === "white" ? file : 7 - file) * 12.5}%` }}>
@@ -184,3 +188,18 @@ export const Board = memo(function Board({ orientation, start = STANDARD, bothSi
     </div>
   );
 });
+
+/** Sits on the only move's landing square, so the single tap that plays it doesn't look like the game moving by itself. */
+function ForcedTag({ square, orientation }: { square: Key; orientation: Color }) {
+  const file = square.charCodeAt(0) - 97;
+  const rank = Number(square[1]);
+  const column = orientation === "white" ? file : 7 - file;
+  const row = orientation === "white" ? 8 - rank : rank - 1;
+  // Centred on its square, except on the edge files, where it lines up with the board's edge instead of hanging off it.
+  const across = column === 0 ? { left: 0, translate: "0 0.2rem" } : column === 7 ? { right: 0, translate: "0 0.2rem" } : { left: `${(column + 0.5) * 12.5}%` };
+  return (
+    <span className="forced-tag" style={{ ...across, top: `${row * 12.5}%` }}>
+      FORCED
+    </span>
+  );
+}

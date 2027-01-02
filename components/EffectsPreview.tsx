@@ -9,6 +9,7 @@ import { Board, type BoardHandle } from "./Board";
 import { Effects, type EffectsHandle } from "./Effects";
 import { GooUnlocked } from "./GooUnlocked";
 import { PixelBot } from "./PixelBot";
+import { RankProgress } from "./RankEmblem";
 import { Splatter } from "./Splatter";
 import { gooColor } from "@/lib/goos";
 
@@ -67,6 +68,7 @@ export function EffectsPreview() {
   const [bots, setBots] = useState(1);
   const [level, setLevel] = useState<0 | 1 | 2>(1);
   const [goo, setGoo] = useState<string | null>(null);
+  const [rated, setRated] = useState({ before: 720, after: 800, run: 0 });
 
   useEffect(() => {
     prepareAudio();
@@ -161,6 +163,12 @@ export function EffectsPreview() {
       </div>
       <div className="controls">
         <button className="button" onClick={() => setBots(bots + 24)}>More bots</button>
+        {([["rank up", 720, 800], ["rank down", 770, 700], ["same rank", 780, 820]] as const).map(([label, before, after]) => (
+          <button key={label} className="button" onClick={() => setRated({ before, after, run: rated.run + 1 })}>{label}</button>
+        ))}
+      </div>
+      <div style={{ width: "26rem", padding: "1.25rem", background: "var(--box)" }}>
+        <RankProgress key={rated.run} before={rated.before} after={rated.after} />
       </div>
       <div className="parade">
         {Array.from({ length: 24 }, (_, i) => (

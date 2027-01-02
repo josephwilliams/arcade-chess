@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { emblem } from "@/lib/emblems";
+import { playSound } from "@/lib/sound";
 import { numberedPlace, progressSteps, RANKS, rankLabel, rankOf, toNext, type Rank } from "@/shared/ranks";
 
 /** A rank's pixel emblem. Its name is said beside it, so the picture itself is decoration. */
@@ -59,6 +60,8 @@ function RankBar({ progress }: { progress: number }) {
 
 /** How long the bar takes to move, in ms; it must match .rank-bar i's transition. */
 const FILL_MS = 900;
+/** How long a full bar flashes before the new rank takes over; it must match .rank-bar[data-full]'s flash. */
+const FULL_MS = 700;
 
 /**
  * After a game: the bar starts where you were and slides to where you are now. Crossing into another rank, it runs to
@@ -70,23 +73,31 @@ export function RankProgress({ before, after }: { before: number; after: number 
   const moved = to.level - steps[0].rank.level;
   const [step, setStep] = useState(0);
 
+  const { rank, progress } = steps[step];
+  const swapping = step > 0 && steps[step - 1].rank !== rank;
+  // Filled to the end on the way up: it flashes before the new rank takes over.
+  const full = moved > 0 && progress === 1 && rank !== to;
+  // The news comes with the new emblem, not after the bar has finished its last slide.
+  const arrived = moved !== 0 && rank === to;
+
   useEffect(() => {
     if (step >= steps.length - 1) return;
-    // The swap to a new rank is instant; each slide gets its time, and the first waits for the dialog to land.
-    const wait = step === 0 ? 700 : steps[step + 1].rank !== steps[step].rank ? 250 : FILL_MS;
+    // Each slide runs all the way before the next step; the swap to a new rank is instant; the first waits for the dialog to land.
+    const wait = step === 0 ? 700 : swapping ? 250 : FILL_MS + (full ? FULL_MS : 0);
     const timer = setTimeout(() => setStep(step + 1), wait);
     return () => clearTimeout(timer);
   }, [step, steps.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { rank, progress } = steps[step];
-  const swapping = step > 0 && steps[step - 1].rank !== rank;
-  const done = step === steps.length - 1;
+  useEffect(() => {
+    if (arrived && moved > 0) playSound("newBadge");
+  }, [arrived, moved]);
+
   return (
-    <div className={`rank-progress ${done && moved ? (moved > 0 ? "promoted" : "demoted") : ""}`} data-tier={rank.tier.id}>
+    <div className={`rank-progress ${arrived ? (moved > 0 ? "promoted" : "demoted") : ""}`} data-tier={rank.tier.id}>
       <RankEmblem key={rank.level} rank={rank} size={72} />
       <div>
-        <strong>{done && moved > 0 ? `Up to ${to.name}!` : done && moved < 0 ? `Down to ${to.name}` : rank.name}</strong>
-        <span className="rank-bar" data-instant={swapping || undefined} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(to.progress * 100)}>
+        <strong key={String(arrived)}>{arrived && moved > 0 ? `Up to ${to.name}!` : arrived ? `Down to ${to.name}` : rank.name}</strong>
+        <span className="rank-bar" data-instant={swapping || undefined} data-full={full || undefined} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(to.progress * 100)}>
           <i style={{ width: `${progress * 100}%` }} />
         </span>
         <small>{toNext(to, after)}</small>

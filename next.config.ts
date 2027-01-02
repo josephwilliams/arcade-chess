@@ -12,8 +12,8 @@ const CSP = ["frame-ancestors 'none'", "base-uri 'self'", "object-src 'none'"].j
  */
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://clerk.arcadechess.org https://*.clerk.accounts.dev https://challenges.cloudflare.com https://www.googletagmanager.com",
-  "connect-src 'self' wss://*.vercel.run https://clerk.arcadechess.org https://*.clerk.accounts.dev https://clerk-telemetry.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://clerk.arcadechess.org https://*.protect.clerk.com:* https://*.clerk.accounts.dev https://challenges.cloudflare.com https://www.googletagmanager.com",
+  "connect-src 'self' wss://*.vercel.run https://clerk.arcadechess.org https://*.protect.clerk.com:* https://*.clerk.accounts.dev https://clerk-telemetry.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",
   "img-src 'self' data: blob: https://img.clerk.com https://www.googletagmanager.com https://*.google-analytics.com",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
