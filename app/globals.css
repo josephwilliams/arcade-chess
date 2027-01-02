@@ -555,16 +555,19 @@
   /* Behind everything on the card, electric blue rather than pink, and now and then a jolt goes through him. */
   .bots-octopus {
     position: absolute;
-    top: -18%;
-    right: -22%;
+    /* On a phone, his head sits in the heading's row, beside it, above the buttons. */
+    top: -1.7rem;
+    right: -8%;
     z-index: -1;
-    width: 92%;
+    width: 66%;
     pointer-events: none;
     filter: hue-rotate(235deg) saturate(1.5) drop-shadow(0 0 0.35rem rgb(58 208 255 / 0.55));
     animation: zap 4.2s steps(1) infinite;
 
+    /* Mirrored: his head on the right, where nothing covers it, his arms trailing left behind the buttons. */
     .pixelbot.whole {
       width: 100%;
+      scale: -1 1;
     }
   }
   @keyframes zap {
@@ -646,20 +649,18 @@
     .small-print {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-    /* A wide, short card: the buttons keep the left two thirds and he gets the right, head and eyes in full, arms trailing behind. */
+    /* A wide, short card: the buttons keep the left two thirds and his head the right, his arms trailing behind them. */
     .bots-tile > div {
       margin-right: 34%;
     }
     /* Sized to the card's height, which holds steady as it widens, so his head always fits. */
     .bots-octopus {
       top: 50%;
-      right: auto;
-      /* His head, about 6rem wide, starts just past where the buttons end. */
-      left: calc(66% + 4.25rem);
+      right: -4.5rem;
       width: auto;
       height: 127%;
       aspect-ratio: 2;
-      translate: -50% -40%;
+      translate: 0 -40%;
     }
   }
 
