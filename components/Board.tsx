@@ -196,7 +196,7 @@ function ForcedTag({ square, orientation }: { square: Key; orientation: Color })
   const column = orientation === "white" ? file : 7 - file;
   const row = orientation === "white" ? 8 - rank : rank - 1;
   // Centred on its square, except on the edge files, where it lines up with the board's edge instead of hanging off it.
-  const across = column === 0 ? { left: 0, translate: "0 0.2rem" } : column === 7 ? { right: 0, translate: "0 0.2rem" } : { left: `${(column + 0.5) * 12.5}%` };
+  const across = column === 0 ? { left: "0.25rem", translate: "0 0.25rem" } : column === 7 ? { right: "0.25rem", translate: "0 0.25rem" } : { left: `${(column + 0.5) * 12.5}%` };
   return (
     <span className="forced-tag" style={{ ...across, top: `${row * 12.5}%` }}>
       FORCED

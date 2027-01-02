@@ -2443,12 +2443,13 @@
   .forced-tag {
     position: absolute;
     z-index: 10;
-    translate: -50% 0.2rem;
-    padding: 0.15rem 0.35rem;
+    translate: -50% 0.25rem;
+    padding: 0.3rem 0.5rem;
     background: var(--yellow);
     color: #1a1400;
+    box-shadow: 0 0 0 2px #1a1400, 0 0 14px rgb(255 212 0 / 0.6);
     font-family: var(--font-hud), sans-serif;
-    font-size: 0.7rem;
+    font-size: 1rem;
     line-height: 1;
     white-space: nowrap;
     pointer-events: none;
